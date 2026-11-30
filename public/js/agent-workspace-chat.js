@@ -359,10 +359,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!quota) return;
 
     const quotaText = document.querySelector('[data-token-quota-text]');
+    const quotaFill = document.querySelector('[data-token-quota-fill]');
     if (quotaText) {
       const format = (units) => (Number(units) / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
-      quotaText.textContent = `${format(quota.used)} credits used in ${quota.month_name}`;
+      quotaText.textContent = `${format(quota.used)} / ${format(quota.limit)} credits used (in ${quota.month_name})`;
     }
+    if (quotaFill) quotaFill.style.width = `${quota.percentage}%`;
   }
 
   function renderInitialMessages() {

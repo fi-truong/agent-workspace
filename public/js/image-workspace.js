@@ -301,7 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const quotaText = document.querySelector('[data-token-quota]');
       if (quota && quotaText) {
         const format = (units) => (Number(units) / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
-        quotaText.textContent = `${format(quota.used)} credits used this month`;
+        quotaText.textContent = `${format(quota.used)} / ${format(quota.limit)} credits used`;
       }
 
       conversationId = data.conversation_id;

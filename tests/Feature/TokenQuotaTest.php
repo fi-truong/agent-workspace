@@ -6,7 +6,7 @@ use App\Services\TokenQuotaService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 
-test('usage summary resets on the first day of each month and honours a later phase start without a cap', function () {
+test('token quota resets on the first day of each month and honours a later phase start', function () {
     Carbon::setTestNow('2026-09-18 10:00:00');
     $user = User::factory()->create();
     config([
@@ -36,15 +36,14 @@ test('usage summary resets on the first day of each month and honours a later ph
     expect(app(TokenQuotaService::class)->summary($user))->toMatchArray([
         'phase' => 'training',
         'used' => 1000,
-        'limit' => null,
-        'remaining' => null,
-        'unlimited' => true,
+        'limit' => 10_000_000,
+        'remaining' => 9_999_000,
     ]);
 
     Carbon::setTestNow();
 });
 
-test('chat remains available after usage exceeds legacy monthly token settings', function () {
+test('chat is blocked when the user has exhausted their token quota', function () {
     $user = User::factory()->create();
     config(['usage.token_limits.testing' => 10]);
 
@@ -55,18 +54,14 @@ test('chat remains available after usage exceeds legacy monthly token settings',
         'prompt_tokens' => 6,
         'completion_tokens' => 4,
     ]);
-    Http::fake(['https://api.openai.com/*' => Http::response([
-        'choices' => [['message' => ['content' => 'The answer still works.']]],
-        'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
-    ])]);
+    Http::fake();
     Http::preventStrayRequests();
 
     $this->actingAs($user)
         ->postJson(route('ai-plus.agent-workspace.send'), ['message' => 'Please answer this'])
-        ->assertOk()
-        ->assertJsonPath('reply', 'The answer still works.')
-        ->assertJsonPath('token_quota.unlimited', true);
+        ->assertStatus(429)
+        ->assertJsonPath('retryable', false);
 
-    Http::assertSentCount(2);
-    $this->assertDatabaseCount('conversations', 1);
+    Http::assertNothingSent();
+    $this->assertDatabaseCount('conversations', 0);
 });

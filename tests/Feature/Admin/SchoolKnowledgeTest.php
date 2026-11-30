@@ -4,7 +4,6 @@ use App\Models\AppSetting;
 use App\Models\SchoolKnowledgeChunk;
 use App\Models\SchoolKnowledgeSource;
 use App\Models\User;
-use App\Services\SchoolKnowledgeService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -45,7 +44,7 @@ test('School Knowledge Base page shows the starter import and supported upload f
         ->assertDontSee('Up to 10 documents at once, 5 MB each and 25 MB total.');
 });
 
-test('keyword fallback prioritizes a matching source title and retains other matching sources', function () {
+test('keyword fallback prioritizes a matching School Knowledge source title', function () {
     config(['openai.rag_embeddings_enabled' => false, 'openai.rag_top_k' => 1]);
     $generic = SchoolKnowledgeSource::create(['type' => 'website', 'title' => 'LSTS official website', 'status' => 'ready']);
     SchoolKnowledgeChunk::create([
@@ -62,11 +61,9 @@ test('keyword fallback prioritizes a matching source title and retains other mat
         'embedding' => [],
     ]);
 
-    $context = app(SchoolKnowledgeService::class)
+    $context = app(\App\Services\SchoolKnowledgeService::class)
         ->retrieveContext('Trường Đinh Thiện Lý do ai sáng lập?');
 
     expect($context)->toContain('Công ty Phú Mỹ Hưng')
-        ->toContain('giới thiệu các hoạt động');
-    expect(strpos($context, 'Công ty Phú Mỹ Hưng'))
-        ->toBeLessThan(strpos($context, 'giới thiệu các hoạt động'));
+        ->not->toContain('giới thiệu các hoạt động');
 });

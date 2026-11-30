@@ -47,8 +47,8 @@ class ImageGenerationService
         }
 
         $request = Http::baseUrl(config('openai.base_url'))
-            ->timeout(0)
-            ->connectTimeout(0)
+            ->timeout(config('openai.timeout'))
+            ->connectTimeout(5)
             ->withToken($apiKey);
 
         $model ??= config('openai.image_model');

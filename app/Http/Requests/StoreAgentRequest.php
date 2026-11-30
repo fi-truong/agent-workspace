@@ -35,7 +35,7 @@ class StoreAgentRequest extends FormRequest
             'sharing_user_ids' => ['sometimes', 'array', 'max:100'],
             'sharing_user_ids.*' => ['required', 'integer', 'distinct'],
             'sharing_access' => [Rule::requiredIf(fn (): bool => $this->boolean('is_shared')), 'nullable', 'in:use_only,copy'],
-            'connections' => ['sometimes', 'array'],
+            'connections' => ['sometimes', 'array', 'max:'.config('agent_connections.max_connections', 10)],
             'connections_configured' => ['sometimes', 'boolean'],
             'connections.*' => ['array:agent_id,role'],
             'connections.*.agent_id' => ['required', 'integer', 'distinct'],

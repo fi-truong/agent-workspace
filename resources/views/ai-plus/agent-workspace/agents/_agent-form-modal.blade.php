@@ -72,7 +72,7 @@
         </div>
         <fieldset class="form-group agent-connections-field" id="agent-connections-field" hidden>
           <legend>Connected Agents <span class="form-hint">(optional)</span></legend>
-          <small class="form-hint">Choose the Agents to consult and describe their roles. Usage from each call is recorded. OpenAI and server limits may still apply. Specialists cannot call other Agents.</small>
+          <small class="form-hint">Choose up to {{ config('agent_connections.max_connections', 10) }} Agents to consult and describe their roles. The chat’s specialist model and your LSTS AI+ Credits apply to these calls. Specialists cannot call other Agents.</small>
           <input type="search" id="agent-connections-search" aria-label="Find an Agent to connect" placeholder="Find an Agent…">
           <div id="agent-connections-list" aria-label="Agents available to connect"></div>
           <div id="agent-connections-status" class="form-hint" role="status"></div>
@@ -121,6 +121,7 @@
   window.AgentModalConfig.connectionOptionsUrl = @json(route('ai-plus.agent-workspace.agents.connection-options'));
   window.AgentModalConfig.sharingUsersUrl = @json(route('ai-plus.agent-workspace.agents.sharing-users'));
   window.AgentModalConfig.department = @json(trim(auth()->user()?->department ?? ''));
+  window.AgentModalConfig.maxConnections = {{ config('agent_connections.max_connections', 10) }};
   window.AgentModalConfig.categories = {{ Illuminate\Support\Js::from(\App\Support\AgentCategories::CATEGORIES) }};
   window.AgentModalConfig.templateDraft = {{ Illuminate\Support\Js::from(session('agent_template_draft')) }};
 </script>

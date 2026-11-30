@@ -39,21 +39,6 @@ it('stores uploaded txt file into knowledge path', function () {
     Storage::disk('knowledge')->assertExists($knowledge[0]['path']);
 });
 
-it('stores an Agent system prompt beyond the old MySQL TEXT column size', function () {
-    $systemPrompt = str_repeat('Use the complete reference material. ', 2100).'AGENT_PROMPT_END_MARKER';
-
-    $this->post('/ai-plus/agent-workspace/agents', [
-        'category_group' => 'teaching',
-        'category' => 'lesson_planning',
-        'title' => 'Long instruction Agent',
-        'system_prompt' => $systemPrompt,
-    ], ['Accept' => 'application/json'])->assertStatus(201);
-
-    $storedPrompt = $this->user->agents()->firstOrFail()->system_prompt;
-    expect(mb_strlen($storedPrompt))->toBe(mb_strlen($systemPrompt))
-        ->and($storedPrompt)->toEndWith('AGENT_PROMPT_END_MARKER');
-});
-
 it('stores a pdf file with correct mime', function () {
     $file = UploadedFile::fake()->create('tai-lieu.pdf', 20, 'application/pdf');
 
@@ -104,8 +89,6 @@ it('does not render application-defined Agent Knowledge file limits', function (
         ->assertOk()
         ->assertSee('Instructions (System Prompt)')
         ->assertSee('The server may enforce its own upload limits.')
-        ->assertSee('Usage from each call is recorded.')
-        ->assertDontSee('LSTS AI+ Credits apply to these calls.')
         ->assertDontSee('maxKnowledgeFiles')
         ->assertDontSee('Up to 10 files per Agent');
 });

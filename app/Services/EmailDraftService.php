@@ -16,7 +16,7 @@ class EmailDraftService
             'user_id' => $user->id,
             'conversation_id' => $conversation?->id,
             'recipients' => [],
-            'subject' => strip_tags(trim((string) $subject) ?: $body),
+            'subject' => Str::limit(strip_tags(trim((string) $subject) ?: $body), 120),
             'body' => $body,
             'attachments' => [],
         ]);

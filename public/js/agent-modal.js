@@ -247,10 +247,6 @@ document.addEventListener('DOMContentLoaded', function () {
       Array.from(newFiles || []).forEach((f) => {
         // Tránh trùng file trùng tên (chọn lại) — ghi đè mới nhất.
         const existingIdx = allFiles.findIndex((ef) => ef.name === f.name && ef.size === f.size);
-        const prospectiveFiles = existingIdx >= 0
-          ? allFiles.map((file, index) => index === existingIdx ? f : file)
-          : [...allFiles, f];
-
         if (existingIdx >= 0) allFiles[existingIdx] = f;
         else allFiles.push(f);
       });
@@ -392,6 +388,11 @@ document.addEventListener('DOMContentLoaded', function () {
         row.append(role);
       }
       checkbox.addEventListener('change', () => {
+        if (checkbox.checked && selectedConnections.size >= Number(window.AgentModalConfig.maxConnections)) {
+          checkbox.checked = false;
+          connectionsStatus.textContent = 'Choose up to ' + window.AgentModalConfig.maxConnections + ' connected Agents.';
+          return;
+        }
         if (checkbox.checked) selectedConnections.set(id, '');
         else selectedConnections.delete(id);
         renderConnections();
@@ -399,7 +400,7 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       connectionsList.append(row);
     });
-    connectionsStatus.textContent = selectedConnections.size + ' Agents connected'
+    connectionsStatus.textContent = selectedConnections.size + ' / ' + window.AgentModalConfig.maxConnections + ' Agents connected'
       + (connectionOptions.length === 0 ? ' · Create or add another Agent first.' : '');
   }
 
