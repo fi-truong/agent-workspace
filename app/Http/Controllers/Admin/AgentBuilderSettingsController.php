@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\AgentBuilderAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -21,34 +22,45 @@ class AgentBuilderSettingsController extends Controller
 
         return view('admin.agent-builder.index', [
             'enabled' => $settings['enabled'],
+            'allUsers' => $settings['all_users'],
             'email' => $tester === null ? $request->user()->email : $tester->email,
         ]);
     }
 
     public function update(Request $request): RedirectResponse
     {
+        $enabled = $request->boolean('enabled');
+        $allUsers = $request->boolean('all_users');
         $data = $request->validate([
             'enabled' => ['required', 'boolean'],
-            'tester_email' => ['required_if:enabled,1', 'nullable', 'email', 'max:255'],
+            'all_users' => ['sometimes', 'boolean'],
+            'tester_email' => [Rule::excludeIf($allUsers), Rule::requiredIf($enabled && ! $allUsers), 'nullable', 'email', 'max:255'],
         ]);
-        $enabled = $request->boolean('enabled');
         $tester = filled($data['tester_email'] ?? null)
             ? User::query()->where('email', $data['tester_email'])->where('is_active', true)
-                ->whereIn('role', ['admin', 'staff', 'teacher'])->first()
+                ->whereIn('role', AgentBuilderAccess::ELIGIBLE_ROLES)->first()
             : null;
 
-        if ($enabled && $tester === null) {
+        if ($enabled && ! $allUsers && $tester === null) {
             throw ValidationException::withMessages(['tester_email' => 'Select an active administrator, staff member or teacher by email.']);
         }
 
+        $settings = [
+            'enabled' => $enabled,
+            'all_users' => $allUsers,
+            'tester_id' => $tester === null ? AgentBuilderAccess::settings()['tester_id'] : $tester->id,
+        ];
         $setting = AppSetting::updateOrCreate(['key' => AgentBuilderAccess::SETTING], [
-            'value' => json_encode([
-                'enabled' => $enabled,
-                'tester_id' => $tester === null ? AgentBuilderAccess::settings()['tester_id'] : $tester->id,
-            ], JSON_THROW_ON_ERROR),
+            'value' => json_encode($settings, JSON_THROW_ON_ERROR),
         ]);
-        AdminAuditLog::record('agent_builder.preview_updated', $setting, ['enabled' => $enabled, 'tester_id' => $tester?->id]);
+        AdminAuditLog::record('agent_builder.preview_updated', $setting, $settings);
 
-        return to_route('admin.agent-builder.index')->with('success', $enabled ? 'Private preview enabled.' : 'Agent Builder is off.');
+        $message = match (true) {
+            ! $enabled => 'Agent Builder is off.',
+            $allUsers => 'Agent Builder is available to all eligible users.',
+            default => 'Private preview enabled.',
+        };
+
+        return to_route('admin.agent-builder.index')->with('success', $message);
     }
 }

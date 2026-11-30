@@ -68,6 +68,50 @@ it('hides the Builder by default and grants preview to exactly the active accoun
     Http::assertNothingSent();
 });
 
+it('opens Builder to eligible users and keeps the private tester when the scope changes', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tester = User::factory()->create(['role' => 'staff']);
+    $teacher = User::factory()->create(['role' => 'teacher']);
+    $student = User::factory()->create(['role' => 'student']);
+    $inactiveStaff = User::factory()->create(['role' => 'staff', 'is_active' => false]);
+    $staffWithoutPolicy = User::factory()->withoutAiPolicyAcceptance()->create(['role' => 'staff']);
+    enableBuilderFor($tester);
+
+    $settingsPage = route('admin.agent-builder.index');
+    $updateSettings = route('admin.agent-builder.update');
+    $builderPage = route('ai-plus.agent-builder.index');
+    $agentList = route('ai-plus.agent-workspace.agents.index');
+    $reply = route('ai-plus.agent-builder.reply');
+    $create = route('ai-plus.agent-builder.create');
+
+    $this->actingAs($admin)->put($updateSettings, ['enabled' => 1, 'all_users' => 1])
+        ->assertRedirect($settingsPage);
+    $this->get($settingsPage)->assertOk()->assertSee('Allow all eligible users')->assertSee($tester->email);
+    $this->get($builderPage)->assertOk();
+    $this->actingAs($tester)->get($builderPage)->assertOk();
+    $this->actingAs($teacher)->get($builderPage)->assertOk();
+    $this->get($agentList)->assertSee('Build with AI');
+    $this->postJson($reply, [])->assertUnprocessable();
+    $this->postJson($create, [])->assertConflict();
+
+    $this->actingAs($student)->get($builderPage)->assertNotFound();
+    $this->get($agentList)->assertDontSee('Build with AI');
+    $this->postJson($reply, [])->assertNotFound();
+    $this->actingAs($inactiveStaff)->get($builderPage)->assertRedirect(route('login.local.form'));
+    $this->actingAs($staffWithoutPolicy)->postJson($reply, [])->assertForbidden();
+
+    $this->actingAs($admin)->put($updateSettings, ['enabled' => 0, 'all_users' => 1])
+        ->assertRedirect($settingsPage);
+    $this->actingAs($tester)->postJson($create, [])->assertNotFound();
+
+    $this->actingAs($admin)->put($updateSettings, ['enabled' => 1, 'all_users' => 0, 'tester_email' => $tester->email])
+        ->assertRedirect($settingsPage);
+    $this->actingAs($teacher)->get($builderPage)->assertNotFound();
+    $this->get($agentList)->assertDontSee('Build with AI');
+    $this->actingAs($tester)->get($builderPage)->assertOk();
+    Http::assertNothingSent();
+});
+
 it('asks for a file then prepares and saves a private Agent from one conversation and resubmits safely', function () {
     $tester = User::factory()->create(['role' => 'staff']);
     enableBuilderFor($tester);

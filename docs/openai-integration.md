@@ -75,9 +75,9 @@ composer types:check
 - `ChatMessageController` giữ nguyên — không cần sửa khi bật API.
 - Nếu key có nhưng gọi thất bại (vd 429 do chưa có credit), controller trả `{ "error": "<message thân thiện>", "retryable": true }` với HTTP 502 thay vì 500 — UI không vỡ.
 
-## Agent Builder private preview
+## Agent Builder
 
-Admin → Agent Builder lưu công tắc và ID tài khoản thử vào App Settings. Các route của Builder kiểm tra lại tài khoản ở mỗi request. Chat Builder dùng API và cách tính credits hiện có, với bản điều chỉnh từ [text meta-prompt của OpenAI](https://developers.openai.com/api/docs/guides/prompt-generation#meta-prompts). Model nhận trạng thái và tên tệp đã lọc để chọn nguồn, còn nội dung tệp được đọc cục bộ trong lúc xem trước. Khi xác nhận tạo, trình duyệt gửi lại đúng tệp đã chọn trong tab, backend kiểm tra mã băm và dùng luồng lưu Agent hiện có. Agent tạo ra mặc định Private.
+Admin → Agent Builder lưu công tắc, phạm vi truy cập và ID tài khoản thử vào App Settings. Khi bật, Admin có thể cho phép mọi tài khoản Admin, Staff và Teacher đủ điều kiện dùng Builder hoặc giới hạn cho tài khoản thử đã chọn. Các route của Builder kiểm tra lại quyền ở mỗi request. Chat Builder dùng API và cách tính credits hiện có, với bản điều chỉnh từ [text meta-prompt của OpenAI](https://developers.openai.com/api/docs/guides/prompt-generation#meta-prompts). Model nhận trạng thái và tên tệp đã lọc để chọn nguồn, còn nội dung tệp được đọc cục bộ trong lúc xem trước. Khi xác nhận tạo, trình duyệt gửi lại đúng tệp đã chọn trong tab, backend kiểm tra mã băm và dùng luồng lưu Agent hiện có. Agent tạo ra mặc định Private.
 
 ## 6. Connected Agents
 
