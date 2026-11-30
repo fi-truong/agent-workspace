@@ -163,7 +163,11 @@ document.addEventListener('DOMContentLoaded', () => {
         );
 
         setBusy(true);
-        status('Preparing your Agent draft…');
+        status(
+            started
+                ? 'Reviewing your answers…'
+                : 'Thinking through the key details…',
+        );
 
         try {
             const result = await post(root.dataset.replyUrl, body);

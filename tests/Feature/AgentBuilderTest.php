@@ -210,7 +210,7 @@ it('asks for a file then prepares and saves a private Agent from one conversatio
         ->and(UsageLog::where('activity_title', 'Agent Builder')->count())->toBe(2);
 });
 
-it('drafts immediately for a clear task and rejects invented Knowledge references on revision', function () {
+it('asks a discovery question before drafting and rejects invented Knowledge references on revision', function () {
     $tester = User::factory()->create(['role' => 'staff']);
     enableBuilderFor($tester);
     $draft = [
@@ -222,11 +222,14 @@ it('drafts immediately for a clear task and rejects invented Knowledge reference
         'knowledge_ids' => [],
     ];
     Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push(builderCompletion(null, 'Should this Agent create the activity directly or just suggest options?'))
         ->push(builderCompletion($draft, 'Your draft is ready.'))
         ->push(builderCompletion(array_replace($draft, ['knowledge_ids' => ['not-an-upload']]), 'Revised.'))]);
     $flow = (string) Str::uuid();
     $request = ['flow' => $flow, 'started' => false, 'file_count' => 0, 'message' => 'Create an Agent to draft a ten-minute classroom activity for a lesson.'];
     $response = $this->actingAs($tester)->postJson(route('ai-plus.agent-builder.reply'), $request)
+        ->assertOk()->assertJsonPath('draft', null)->assertSee('just suggest options');
+    $response = $this->postJson(route('ai-plus.agent-builder.reply'), array_replace($request, ['started' => true, 'message' => 'Use reasonable defaults.']))
         ->assertOk()->assertJsonPath('draft.title', $draft['title']);
     $this->postJson(route('ai-plus.agent-builder.reply'), array_replace($request, ['started' => true, 'message' => 'Refine the draft']))
         ->assertStatus(502);

@@ -14,7 +14,7 @@
   <header class="builder-header">
     <a href="{{ route('ai-plus.agent-workspace.agents.index') }}">← My Agents</a>
     <h1>Agent Builder</h1>
-    <p>Tell me what you want your Agent to do. I’ll ask for details or documents when I need them.</p>
+    <p>Describe the Agent you need. I’ll ask a couple of focused questions, then prepare a draft for you to review.</p>
   </header>
 
   <section class="builder-chat" aria-label="Builder conversation">

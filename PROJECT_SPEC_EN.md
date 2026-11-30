@@ -41,7 +41,7 @@ All conversations, attachments, artifacts and email drafts belong to the creatin
 
 ### 4.2 Agent Workspace and RAG
 
-- Agent Builder is off by default. When enabled, an administrator can limit access to a list of test accounts or open it to all active Admin, Staff, and Teacher accounts that have accepted the current AI Policy. Administrators can find test accounts by name or email and edit the list when switching access scopes. The user describes an Agent in chat, answers relevant questions or attaches Knowledge files. Builder drafts a configuration from the agreed requirements. Create Agent confirms the save as private and reports indexing results for selected files. The draft belongs to the current session and unsaved files stay in the open tab.
+- Agent Builder is off by default. When enabled, an administrator can limit access to a list of test accounts or open it to all active Admin, Staff, and Teacher accounts that have accepted the current AI Policy. Administrators can find test accounts by name or email and edit the list when switching access scopes. On the first turn, Builder asks one or two brief questions to clarify the scope and requests specific documents only when the task depends on them. After the user answers or chooses reasonable assumptions, Builder prepares a draft for review. Create Agent saves it as private and reports indexing results for selected files. The draft belongs to the current session and unsaved files stay in the open tab.
 - Create, edit and delete Agents.
 - Configure name, description, system prompt and knowledge files.
 - Attach an Agent to a conversation.
