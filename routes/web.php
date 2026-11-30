@@ -167,6 +167,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'ai.policy', 'admin'
     // Homepage guide
     Route::get('ai-plus-guide', [AiPlusGuideSettingsController::class, 'index'])->name('ai-plus-guide.index');
     Route::get('agent-builder', [AgentBuilderSettingsController::class, 'index'])->name('agent-builder.index');
+    Route::get('agent-builder/test-accounts', [AgentBuilderSettingsController::class, 'searchTesters'])->middleware('throttle:60,1')->name('agent-builder.test-accounts');
     Route::put('agent-builder', [AgentBuilderSettingsController::class, 'update'])->name('agent-builder.update');
     Route::put('ai-plus-guide', [AiPlusGuideSettingsController::class, 'update'])->name('ai-plus-guide.update');
     Route::get('ai-image', [AiImageSettingsController::class, 'index'])->name('ai-image.index');

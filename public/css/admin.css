@@ -618,6 +618,32 @@ body.admin-body{
   color:var(--danger);
   margin-top:4px;
 }
+.builder-test-accounts{margin-top:18px}
+.builder-test-accounts #builder-tester-hint{margin:0 0 8px}
+.builder-tester-status:empty{margin:0}
+.builder-tester-results:empty,.builder-tester-list:empty{display:none}
+.builder-tester-results,.builder-tester-list{
+  margin:8px 0 0;
+  padding:0;
+  list-style:none;
+}
+.builder-tester-results{max-height:220px;overflow-y:auto}
+.builder-tester-results button{
+  display:block;
+  width:100%;
+  margin-bottom:4px;
+  text-align:left;
+}
+.builder-tester-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  padding:8px 0;
+  border-bottom:1px solid var(--line);
+}
+.builder-test-accounts strong,.builder-test-accounts small{display:block;overflow-wrap:anywhere}
+.builder-test-accounts small{color:var(--ink-soft)}
 
 /* ---------- Toast ---------- */
 .toast-container{

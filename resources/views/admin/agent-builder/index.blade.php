@@ -23,10 +23,34 @@
       Allow all eligible users
     </label>
     @include('admin.partials.field-error', ['field' => 'all_users'])
-    <label for="builder-tester-email" style="display:block;margin-top:18px;">Tester account email</label>
-    <input class="form-input" id="builder-tester-email" name="tester_email" type="email" value="{{ old('tester_email', $email) }}" aria-describedby="builder-tester-hint">
-    <p class="text-muted" id="builder-tester-hint">Used for private testing when “Allow all eligible users” is unchecked.</p>
-    @include('admin.partials.field-error', ['field' => 'tester_email'])
+    <div class="form-group builder-test-accounts" data-builder-test-accounts data-search-url="{{ route('admin.agent-builder.test-accounts') }}">
+      <input type="hidden" name="tester_list_present" value="1">
+      <label for="builder-tester-search">Test accounts</label>
+      <p class="form-hint" id="builder-tester-hint">These accounts can use Builder when “Allow all eligible users” is unchecked.</p>
+      <input class="form-input" id="builder-tester-search" type="search" placeholder="Search by name or email…" autocomplete="off" maxlength="100" aria-describedby="builder-tester-hint" aria-controls="builder-tester-results">
+      <p class="form-hint builder-tester-status" id="builder-tester-status" role="status"></p>
+      <div class="builder-tester-results" id="builder-tester-results"></div>
+      <ul class="builder-tester-list" aria-label="Selected test accounts" data-selected-testers>
+        @foreach($testers as $tester)
+          <li class="builder-tester-row">
+            <input type="hidden" name="tester_ids[]" value="{{ $tester->id }}">
+            <span><strong>{{ $tester->name }}</strong><small>{{ $tester->email }}</small></span>
+            <button type="button" class="btn-secondary" aria-label="Remove {{ $tester->name }}" data-remove-tester>Remove</button>
+          </li>
+        @endforeach
+      </ul>
+      <template data-tester-row>
+        <li class="builder-tester-row">
+          <input type="hidden" name="tester_ids[]">
+          <span><strong></strong><small></small></span>
+          <button type="button" class="btn-secondary" data-remove-tester>Remove</button>
+        </li>
+      </template>
+      @include('admin.partials.field-error', ['field' => 'tester_ids'])
+      @foreach($errors->get('tester_ids.*') as $messages)
+        <p class="admin-field-error">{{ $messages[0] }}</p>
+      @endforeach
+    </div>
     @include('admin.partials.field-error', ['field' => 'enabled'])
     <button type="submit" class="btn-primary">Save access settings</button>
     @if(\App\Support\AgentBuilderAccess::allows(auth()->user()))
@@ -35,3 +59,7 @@
   </form>
 </section>
 @endsection
+
+@push('scripts')
+<script defer src="{{ asset('js/admin-agent-builder.js') }}?v={{ filemtime(public_path('js/admin-agent-builder.js')) }}"></script>
+@endpush

@@ -41,19 +41,26 @@ beforeEach(function () {
     Http::preventStrayRequests();
 });
 
-it('hides the Builder by default and grants preview to exactly the active account selected by an administrator', function () {
+it('limits private testing to the selected accounts and revokes access when a tester is removed', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $tester = User::factory()->create(['role' => 'staff']);
+    $secondTester = User::factory()->create(['role' => 'teacher']);
+    $inactiveTester = User::factory()->create(['role' => 'staff', 'is_active' => false]);
     $differentAdmin = User::factory()->create(['role' => 'admin']);
+    $settingsPage = route('admin.agent-builder.index');
+    $updateSettings = route('admin.agent-builder.update');
+    $privateSettings = ['enabled' => 1, 'all_users' => 0, 'tester_list_present' => 1];
 
-    $this->actingAs($admin)->get(route('admin.agent-builder.index'))
-        ->assertOk()->assertSee($admin->email);
+    $this->actingAs($admin)->get($settingsPage)->assertOk()->assertSee('Test accounts');
     $this->get(route('ai-plus.agent-builder.index'))->assertNotFound();
     $this->get(route('ai-plus.agent-workspace.agents.index'))->assertDontSee('Build with AI');
-    $this->put(route('admin.agent-builder.update'), ['enabled' => 1, 'tester_email' => 'missing@example.test'])
-        ->assertSessionHasErrors('tester_email');
-    $this->put(route('admin.agent-builder.update'), ['enabled' => 1, 'tester_email' => $tester->email])
-        ->assertRedirect(route('admin.agent-builder.index'));
+    $this->put($updateSettings, $privateSettings)->assertSessionHasErrors('tester_ids');
+    $this->from($settingsPage)->put($updateSettings, $privateSettings + ['tester_ids' => [$tester->id, $inactiveTester->id]])
+        ->assertRedirect($settingsPage)->assertSessionHasErrors('tester_ids');
+    $this->get($settingsPage)->assertSee($tester->email)->assertDontSee($inactiveTester->email);
+    $this->put($updateSettings, $privateSettings + ['tester_ids' => [$tester->id, $secondTester->id]])
+        ->assertRedirect($settingsPage);
+    $this->get($settingsPage)->assertSee($tester->email)->assertSee($secondTester->email);
 
     $this->actingAs($differentAdmin)->get(route('ai-plus.agent-builder.index'))->assertNotFound();
     $this->postJson(route('ai-plus.agent-builder.reply'), [])->assertNotFound();
@@ -61,14 +68,17 @@ it('hides the Builder by default and grants preview to exactly the active accoun
 
     $this->actingAs($tester)->get(route('ai-plus.agent-builder.index'))->assertOk()->assertSee('What should your Agent do?');
     $this->get(route('ai-plus.agent-workspace.agents.index'))->assertSee('Build with AI');
-    $this->put(route('admin.agent-builder.update'), ['enabled' => 0])->assertForbidden();
+    $this->put($updateSettings, $privateSettings)->assertForbidden();
+    $this->actingAs($secondTester)->get(route('ai-plus.agent-builder.index'))->assertOk();
 
-    $this->actingAs($admin)->put(route('admin.agent-builder.update'), ['enabled' => 0])->assertRedirect();
-    $this->actingAs($tester)->postJson(route('ai-plus.agent-builder.create'), [])->assertNotFound();
+    $this->actingAs($admin)->put($updateSettings, $privateSettings + ['tester_ids' => [$tester->id]])->assertRedirect($settingsPage);
+    $this->actingAs($secondTester)->postJson(route('ai-plus.agent-builder.reply'), [])->assertNotFound();
+    $this->get(route('ai-plus.agent-workspace.agents.index'))->assertDontSee('Build with AI');
+    $this->actingAs($tester)->get(route('ai-plus.agent-builder.index'))->assertOk();
     Http::assertNothingSent();
 });
 
-it('opens Builder to eligible users and keeps the private tester when the scope changes', function () {
+it('keeps a legacy tester and preserves the selected list when the scope changes', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $tester = User::factory()->create(['role' => 'staff']);
     $teacher = User::factory()->create(['role' => 'teacher']);
@@ -83,8 +93,11 @@ it('opens Builder to eligible users and keeps the private tester when the scope 
     $agentList = route('ai-plus.agent-workspace.agents.index');
     $reply = route('ai-plus.agent-builder.reply');
     $create = route('ai-plus.agent-builder.create');
+    $selectedTesters = ['tester_list_present' => 1, 'tester_ids' => [(string) $tester->id, (string) $admin->id]];
 
-    $this->actingAs($admin)->put($updateSettings, ['enabled' => 1, 'all_users' => 1])
+    $this->actingAs($tester)->get($builderPage)->assertOk();
+    $this->actingAs($admin)->get($settingsPage)->assertSee($tester->email);
+    $this->put($updateSettings, ['enabled' => 1, 'all_users' => 1] + $selectedTesters)
         ->assertRedirect($settingsPage);
     $this->get($settingsPage)->assertOk()->assertSee('Allow all eligible users')->assertSee($tester->email);
     $this->get($builderPage)->assertOk();
@@ -100,16 +113,34 @@ it('opens Builder to eligible users and keeps the private tester when the scope 
     $this->actingAs($inactiveStaff)->get($builderPage)->assertRedirect(route('login.local.form'));
     $this->actingAs($staffWithoutPolicy)->postJson($reply, [])->assertForbidden();
 
-    $this->actingAs($admin)->put($updateSettings, ['enabled' => 0, 'all_users' => 1])
+    $this->actingAs($admin)->put($updateSettings, ['enabled' => 0, 'all_users' => 1] + $selectedTesters)
         ->assertRedirect($settingsPage);
     $this->actingAs($tester)->postJson($create, [])->assertNotFound();
 
-    $this->actingAs($admin)->put($updateSettings, ['enabled' => 1, 'all_users' => 0, 'tester_email' => $tester->email])
+    $this->actingAs($admin)->get($settingsPage)->assertSee($tester->email)->assertSee($admin->email);
+    $this->put($updateSettings, ['enabled' => 1, 'all_users' => 0] + $selectedTesters)
         ->assertRedirect($settingsPage);
     $this->actingAs($teacher)->get($builderPage)->assertNotFound();
     $this->get($agentList)->assertDontSee('Build with AI');
     $this->actingAs($tester)->get($builderPage)->assertOk();
     Http::assertNothingSent();
+});
+
+it('only lets administrators search active, eligible testers by name or email', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tester = User::factory()->create(['role' => 'staff', 'name' => 'Test Pilot', 'email' => 'pilot@example.test']);
+    $other = User::factory()->create(['role' => 'teacher', 'name' => 'Another Pilot']);
+    User::factory()->create(['role' => 'student', 'name' => 'Pilot Student']);
+    User::factory()->create(['role' => 'staff', 'name' => 'Inactive Pilot', 'is_active' => false]);
+
+    $search = fn (string $term): string => route('admin.agent-builder.test-accounts', ['q' => $term]);
+    $this->actingAs($tester)->getJson($search('pilot'))->assertForbidden();
+    $response = $this->actingAs($admin)->getJson($search('PILOT'))->assertOk()
+        ->assertJsonCount(2, 'users')->assertJsonPath('users.0.id', $tester->id)->assertJsonPath('users.1.id', $other->id);
+    expect($response->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $this->getJson($search('Test Pilot'))->assertOk()->assertJsonCount(1, 'users')->assertJsonPath('users.0.id', $tester->id);
+    $this->getJson($search('pilot@example.test'))->assertOk()->assertJsonCount(1, 'users')->assertJsonPath('users.0.id', $tester->id);
+    $this->getJson($search('%_'))->assertOk()->assertJsonCount(0, 'users');
 });
 
 it('asks for a file then prepares and saves a private Agent from one conversation and resubmits safely', function () {

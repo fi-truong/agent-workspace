@@ -11,15 +11,16 @@ final class AgentBuilderAccess
 
     public const ELIGIBLE_ROLES = ['admin', 'staff', 'teacher'];
 
-    /** @return array{enabled: bool, all_users: bool, tester_id: int} */
+    /** @return array{enabled: bool, all_users: bool, tester_ids: list<int>} */
     public static function settings(): array
     {
         $value = json_decode(AppSetting::value(self::SETTING, '{}'), true);
+        $testerIds = $value['tester_ids'] ?? [(int) ($value['tester_id'] ?? 0)];
 
         return [
             'enabled' => ($value['enabled'] ?? false) === true,
             'all_users' => ($value['all_users'] ?? false) === true,
-            'tester_id' => (int) ($value['tester_id'] ?? 0),
+            'tester_ids' => array_values(array_filter((array) $testerIds, fn (mixed $id): bool => is_int($id) && $id > 0)),
         ];
     }
 
@@ -31,6 +32,6 @@ final class AgentBuilderAccess
 
         $settings = self::settings();
 
-        return $settings['enabled'] && ($settings['all_users'] || $settings['tester_id'] === (int) $user->getKey());
+        return $settings['enabled'] && ($settings['all_users'] || in_array((int) $user->getKey(), $settings['tester_ids'], true));
     }
 }
