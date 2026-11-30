@@ -63,9 +63,14 @@
 <div class="agents-page">
   <div class="page-header">
     <h1 class="page-title">My Agents</h1>
-    <button class="btn btn-primary" id="create-agent-btn">
-      <span>+</span> Create Agent
-    </button>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      @if(\App\Support\AgentBuilderAccess::allows(auth()->user()))
+      <a class="btn btn-secondary" href="{{ route('ai-plus.agent-builder.index') }}">Build with AI</a>
+      @endif
+      <button class="btn btn-primary" id="create-agent-btn">
+        <span>+</span> Create Agent
+      </button>
+    </div>
   </div>
 
   <div class="agents-grid" id="agents-grid">

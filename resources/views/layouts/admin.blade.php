@@ -90,6 +90,10 @@
           <span class="nav-icon">@include('partials.lsts-ai-icon', ['name' => 'chat'])</span>
           <span>LSTS AI+ Guide</span>
         </a>
+        <a href="{{ route('admin.agent-builder.index') }}" class="nav-item {{ request()->routeIs('admin.agent-builder.*') ? 'active' : '' }}">
+          <span class="nav-icon">@include('partials.lsts-ai-icon', ['name' => 'agents'])</span>
+          <span>Agent Builder</span>
+        </a>
         <a href="{{ route('admin.ai-image.index') }}" class="nav-item {{ request()->routeIs('admin.ai-image.*') ? 'active' : '' }}">
           <span class="nav-icon">@include('partials.lsts-ai-icon', ['name' => 'image'])</span><span>Image Generation</span>
         </a>

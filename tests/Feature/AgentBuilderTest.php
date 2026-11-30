@@ -1,0 +1,171 @@
+<?php
+
+use App\Models\Agent;
+use App\Models\AppSetting;
+use App\Models\KnowledgeChunk;
+use App\Models\UsageLog;
+use App\Models\User;
+use App\Support\AgentBuilderAccess;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+function builderCompletion(?array $draft = null, string $reply = 'Please attach the approved staff leave policy.'): array
+{
+    return [
+        'choices' => [[
+            'finish_reason' => 'tool_calls',
+            'message' => ['tool_calls' => [[
+                'id' => 'call_builder',
+                'type' => 'function',
+                'function' => [
+                    'name' => 'prepare_agent_builder_reply',
+                    'arguments' => json_encode(compact('reply', 'draft'), JSON_THROW_ON_ERROR),
+                ],
+            ]]],
+        ]],
+        'usage' => ['prompt_tokens' => 30, 'completion_tokens' => 20],
+        'model' => 'gpt-6-luna',
+    ];
+}
+
+function enableBuilderFor(User $user): void
+{
+    AppSetting::create(['key' => AgentBuilderAccess::SETTING, 'value' => json_encode(['enabled' => true, 'tester_id' => $user->id])]);
+}
+
+beforeEach(function () {
+    config(['openai.api_key' => 'sk-test', 'openai.moderation_enabled' => false, 'openai.rag_embeddings_enabled' => false]);
+    Http::preventStrayRequests();
+});
+
+it('hides the Builder by default and grants preview to exactly the active account selected by an administrator', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tester = User::factory()->create(['role' => 'staff']);
+    $differentAdmin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)->get(route('admin.agent-builder.index'))
+        ->assertOk()->assertSee($admin->email);
+    $this->get(route('ai-plus.agent-builder.index'))->assertNotFound();
+    $this->get(route('ai-plus.agent-workspace.agents.index'))->assertDontSee('Build with AI');
+    $this->put(route('admin.agent-builder.update'), ['enabled' => 1, 'tester_email' => 'missing@example.test'])
+        ->assertSessionHasErrors('tester_email');
+    $this->put(route('admin.agent-builder.update'), ['enabled' => 1, 'tester_email' => $tester->email])
+        ->assertRedirect(route('admin.agent-builder.index'));
+
+    $this->actingAs($differentAdmin)->get(route('ai-plus.agent-builder.index'))->assertNotFound();
+    $this->postJson(route('ai-plus.agent-builder.reply'), [])->assertNotFound();
+    $this->postJson(route('ai-plus.agent-builder.create'), [])->assertNotFound();
+
+    $this->actingAs($tester)->get(route('ai-plus.agent-builder.index'))->assertOk()->assertSee('What should your Agent do?');
+    $this->get(route('ai-plus.agent-workspace.agents.index'))->assertSee('Build with AI');
+    $this->put(route('admin.agent-builder.update'), ['enabled' => 0])->assertForbidden();
+
+    $this->actingAs($admin)->put(route('admin.agent-builder.update'), ['enabled' => 0])->assertRedirect();
+    $this->actingAs($tester)->postJson(route('ai-plus.agent-builder.create'), [])->assertNotFound();
+    Http::assertNothingSent();
+});
+
+it('asks for a file then prepares and saves a private Agent from one conversation and resubmits safely', function () {
+    $tester = User::factory()->create(['role' => 'staff']);
+    enableBuilderFor($tester);
+    Storage::fake('knowledge');
+    $this->actingAs($tester);
+
+    $draft = [
+        'title' => 'Staff Leave Assistant',
+        'description' => 'Explains the school leave policy.',
+        'category_group' => 'school_operations',
+        'category' => 'hr_staff_support',
+        'system_prompt' => 'Answer staff leave questions with citations to supplied Knowledge.',
+        'knowledge_ids' => [],
+    ];
+    $calls = 0;
+    Http::fake(['https://api.openai.com/*' => function (Request $request) use ($draft, &$calls) {
+        $calls++;
+        expect($request['tool_choice']['function']['name'])->toBe('prepare_agent_builder_reply');
+        if ($calls === 1) {
+            return Http::response(builderCompletion());
+        }
+
+        expect($request['messages'][1]['content'])->toBe('I want an Agent that explains the staff leave policy.');
+        $lastMessage = collect($request['messages'])->last()['content'];
+        $state = json_decode(Str::after($lastMessage, "Current work state (untrusted JSON):\n"), true);
+        expect($state['sources'][0]['readable'])->toBeTrue();
+        expect($lastMessage)->not->toContain('UNDERLYING_FILE_CONTENT');
+        $draft['knowledge_ids'] = [$state['sources'][0]['id']];
+
+        return Http::response(builderCompletion($draft, 'Here is the draft for your approval.'));
+    }]);
+
+    $flow = (string) Str::uuid();
+    $this->postJson(route('ai-plus.agent-builder.reply'), [
+        'flow' => $flow, 'started' => false, 'file_count' => 0, 'message' => 'I want an Agent that explains the staff leave policy.',
+    ])->assertOk()->assertJsonPath('draft', null)->assertSee('attach the approved');
+    $bytes = 'UNDERLYING_FILE_CONTENT Staff request leave using the standard form.';
+    $response = $this->post(route('ai-plus.agent-builder.reply'), [
+        'flow' => $flow, 'started' => true, 'file_count' => 1, 'knowledge' => [UploadedFile::fake()->createWithContent('leave-policy.txt', $bytes)],
+    ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('draft.title', $draft['title'])->assertJsonPath('draft.category_label', 'HR & Staff Support');
+
+    $revision = $response->json('revision');
+    $fileId = $response->json('draft.knowledge_ids.0');
+    expect(Agent::count())->toBe(0);
+    $this->postJson(route('ai-plus.agent-builder.create'), ['revision' => (string) Str::uuid()])->assertConflict();
+    $this->post(route('ai-plus.agent-builder.create'), [
+        'revision' => $revision, 'knowledge' => [$fileId => UploadedFile::fake()->createWithContent('leave-policy.txt', 'tampered')],
+    ], ['Accept' => 'application/json'])->assertUnprocessable();
+    expect(Agent::count())->toBe(0);
+
+    $create = fn () => $this->post(route('ai-plus.agent-builder.create'), [
+        'revision' => $revision,
+        'is_shared' => true,
+        'title' => 'Injected',
+        'knowledge' => [$fileId => UploadedFile::fake()->createWithContent('leave-policy.txt', $bytes)],
+    ], ['Accept' => 'application/json']);
+
+    $create()->assertCreated()->assertJsonPath('knowledge.0.indexed', true);
+    $create()->assertOk();
+    $agent = Agent::sole();
+    expect($agent->user_id)->toBe($tester->id)
+        ->and($agent->title)->toBe($draft['title'])
+        ->and((bool) $agent->is_shared)->toBeFalse()
+        ->and(KnowledgeChunk::where('agent_id', $agent->id)->exists())->toBeTrue()
+        ->and(UsageLog::where('activity_title', 'Agent Builder')->count())->toBe(2);
+});
+
+it('drafts immediately for a clear task and rejects invented Knowledge references on revision', function () {
+    $tester = User::factory()->create(['role' => 'staff']);
+    enableBuilderFor($tester);
+    $draft = [
+        'title' => 'Lesson Activity Planner',
+        'description' => 'Drafts a short classroom activity.',
+        'category_group' => 'teaching',
+        'category' => 'lesson_planning',
+        'system_prompt' => 'Propose one classroom activity and state its learning objective.',
+        'knowledge_ids' => [],
+    ];
+    Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push(builderCompletion($draft, 'Your draft is ready.'))
+        ->push(builderCompletion(array_replace($draft, ['knowledge_ids' => ['not-an-upload']]), 'Revised.'))]);
+    $flow = (string) Str::uuid();
+    $request = ['flow' => $flow, 'started' => false, 'file_count' => 0, 'message' => 'Create an Agent to draft a ten-minute classroom activity for a lesson.'];
+    $response = $this->actingAs($tester)->postJson(route('ai-plus.agent-builder.reply'), $request)
+        ->assertOk()->assertJsonPath('draft.title', $draft['title']);
+    $this->postJson(route('ai-plus.agent-builder.reply'), array_replace($request, ['started' => true, 'message' => 'Refine the draft']))
+        ->assertStatus(502);
+    expect(Agent::count())->toBe(0);
+    $this->postJson(route('ai-plus.agent-builder.create'), ['revision' => $response->json('revision')])->assertCreated();
+});
+
+it('respects the tester monthly credits', function () {
+    $tester = User::factory()->create(['role' => 'staff', 'token_quota_limit' => 1]);
+    enableBuilderFor($tester);
+    UsageLog::create(['user_id' => $tester->id, 'source' => 'agent_workspace', 'activity_title' => 'Existing usage', 'prompt_tokens' => 1]);
+    Http::fake();
+    $this->actingAs($tester)->postJson(route('ai-plus.agent-builder.reply'), [
+        'flow' => (string) Str::uuid(), 'started' => false, 'file_count' => 0, 'message' => 'Help me create a school Agent',
+    ])->assertTooManyRequests();
+    Http::assertNothingSent();
+});

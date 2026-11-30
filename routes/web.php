@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountPasswordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AgentBuilderSettingsController;
 use App\Http\Controllers\Admin\AiImageSettingsController;
 use App\Http\Controllers\Admin\AiPlusGuideSettingsController;
 use App\Http\Controllers\Admin\FaqController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\Admin\UsageController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\WorkUseMonitoringController;
+use App\Http\Controllers\AgentBuilderController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AgentTemplateController;
 use App\Http\Controllers\AgentWorkspaceController;
@@ -30,6 +32,7 @@ use App\Http\Controllers\PromptLibraryController;
 use App\Http\Controllers\SharingShowcaseController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\Teams\TeamInvitationController;
+use App\Http\Middleware\EnsureAgentBuilderTester;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\MeasureChatPerformance;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +68,11 @@ Route::post('/ai-plus/guide/reply', [AiPlusGuideController::class, 'reply'])
 
 // AI+ Module Routes
 Route::prefix('ai-plus')->name('ai-plus.')->middleware(['auth', 'ai.policy'])->group(function () {
+    Route::prefix('agent-workspace/builder')->name('agent-builder.')->middleware(EnsureAgentBuilderTester::class)->group(function () {
+        Route::get('/', [AgentBuilderController::class, 'index'])->name('index');
+        Route::post('reply', [AgentBuilderController::class, 'reply'])->middleware('throttle:chat')->block(450, 10)->name('reply');
+        Route::post('agents', [AgentBuilderController::class, 'create'])->middleware('throttle:agent-upload')->block(450, 10)->name('create');
+    });
     Route::get('/artifacts/{artifact}/download', [AiArtifactController::class, 'download'])->name('artifacts.download');
     Route::delete('/artifacts/{artifact}', [AiArtifactController::class, 'destroy'])->name('artifacts.destroy');
     Route::get('/agent-workspace/attachments/{conversation}/{filename}', [ChatMessageController::class, 'attachment'])
@@ -158,6 +166,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'ai.policy', 'admin'
 
     // Homepage guide
     Route::get('ai-plus-guide', [AiPlusGuideSettingsController::class, 'index'])->name('ai-plus-guide.index');
+    Route::get('agent-builder', [AgentBuilderSettingsController::class, 'index'])->name('agent-builder.index');
+    Route::put('agent-builder', [AgentBuilderSettingsController::class, 'update'])->name('agent-builder.update');
     Route::put('ai-plus-guide', [AiPlusGuideSettingsController::class, 'update'])->name('ai-plus-guide.update');
     Route::get('ai-image', [AiImageSettingsController::class, 'index'])->name('ai-image.index');
     Route::put('ai-image', [AiImageSettingsController::class, 'update'])->name('ai-image.update');

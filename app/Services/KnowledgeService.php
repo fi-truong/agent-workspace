@@ -633,6 +633,19 @@ class KnowledgeService
         return app(ChatPerformance::class)->measure('document_read', fn (): string => $this->extractDocumentText($binary, $extension));
     }
 
+    public function previewKnowledgeText(string $binary, string $extension): string
+    {
+        if (in_array($extension, self::OCR_IMAGE_EXTENSIONS, true)) {
+            return $this->ocrImage($binary, $extension, 'Agent Builder preview');
+        }
+
+        if ($extension === 'pdf') {
+            return app(PdfTextExtractor::class)->extract($binary) ?: $this->extractScannedPdfText($binary);
+        }
+
+        return $this->extractTextFromBinary($binary, $extension);
+    }
+
     private function extractDocumentText(string $binary, string $extension): string
     {
         $extension = strtolower($extension);
