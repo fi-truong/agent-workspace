@@ -1,4 +1,4 @@
-// Global agent modal — dùng cho cả trang Agents và Save as Agent trong chat.
+// Global agent modal — shared by Agent list and create flows.
 // Phụ thuộc: DOM có #agent-modal, #agent-form, #knowledge-dropzone, #knowledge-file-chips.
 document.addEventListener('DOMContentLoaded', function () {
   const modal = document.getElementById('agent-modal');
@@ -793,13 +793,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  // Save as Agent (topbar chat) — gọi từ ngoài nếu cần
-  const saveAsAgentBtn = document.querySelector('[data-behavior="save-as-agent"]');
-  if (saveAsAgentBtn) {
-    saveAsAgentBtn.addEventListener('click', () => openModal());
-  }
-
-  // Expose cho các context khác (vd Save as Agent từ chat muốn mở với title)
+  // Expose the modal for other create flows that need to open a prepared draft.
   window.openAgentModal = openModal;
   if (window.AgentModalConfig?.templateDraft) openModal(null, window.AgentModalConfig.templateDraft);
 });

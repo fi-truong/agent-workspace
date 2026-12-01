@@ -9,8 +9,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
   if (!sendBtn || !textarea || !main) return;
 
-  let conversationId = null;
+  let conversationId = window.__ACTIVE_CONVERSATION_ID__ || null;
   let messagesContainer = null;
+
+  function syncConversationActions() {
+    const hasConversation = Boolean(conversationId);
+    document.querySelectorAll('[data-conversation-action]').forEach((button) => {
+      button.hidden = !hasConversation;
+    });
+  }
 
   const workspace = document.querySelector('.app');
   const sidebar = document.querySelector('.sidebar');
@@ -71,6 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (urlConversationId) {
     conversationId = urlConversationId;
   }
+  syncConversationActions();
 
   // An existing conversation already owns its Agent context on the server.
   // Never revive the Agent saved for a previous "new chat" here: doing so
@@ -1183,6 +1191,7 @@ document.addEventListener('DOMContentLoaded', function () {
           const data = await response.json();
           if (data.status !== 'complete' || typeof data.reply !== 'string') return false;
           conversationId = data.conversation_id;
+          syncConversationActions();
           syncConversationTitle(data.title);
           assistantBubble.style.whiteSpace = 'normal';
           renderAssistantMarkdown(assistantBubble, data.reply);
@@ -1209,6 +1218,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // như một chat mới, để không bắt người dùng chọn/tải lại từng file.
         if (data.errors?.conversation_id && conversationId !== null) {
           conversationId = null;
+          syncConversationActions();
           response = await sendChatRequest(null);
           contentType = response.headers.get('content-type') || '';
           if (contentType.includes('application/json')) {
@@ -1220,6 +1230,7 @@ document.addEventListener('DOMContentLoaded', function () {
           if (response.ok && data.reply) {
             sawDoneOrError = true;
             conversationId = data.conversation_id;
+            syncConversationActions();
             committedUserMessageId = data.user_message_id || null;
             resolveSentDraft(sentDraft);
             syncConversationTitle(data.title);
@@ -1300,6 +1311,7 @@ document.addEventListener('DOMContentLoaded', function () {
           if (typeof parsed.data.reply !== 'string') return;
           sawDoneOrError = true;
           conversationId = parsed.data.conversation_id;
+          syncConversationActions();
           committedUserMessageId = parsed.data.user_message_id || committedUserMessageId;
           resolveSentDraft(sentDraft);
           syncConversationTitle(parsed.data.title);
@@ -1641,12 +1653,6 @@ document.addEventListener('DOMContentLoaded', function () {
   textarea.addEventListener('input', function () {
     resizeComposer();
     queueDraftSave();
-  });
-
-  const topbarAttach = document.querySelector('[data-behavior="attach-topbar"]');
-  topbarAttach?.addEventListener('click', function (e) {
-    e.preventDefault();
-    imageInput?.click();
   });
 
   const exportBtn = document.querySelector('[data-behavior="export-chat"]');

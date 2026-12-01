@@ -15,6 +15,7 @@
   window.__ACTIVE_AGENT_ID__ = @json($activeAgent?->id);
   window.__SELECTED_AGENT_ID__ = @json($selectedAgentId);
   window.__SELECTED_AGENT_NAME__ = @json($selectedAgentName);
+  window.__ACTIVE_CONVERSATION_ID__ = @json($activeConversationId);
   window.__AGENT_ACCESS_MESSAGE__ = @json($agentAccessMessage);
   window.__WORKSPACE_USER_ID__ = @json(auth()->id());
 </script>
@@ -178,9 +179,7 @@
         @if($activeConversationId)
         <button class="icon-btn move-conversation-btn" data-behavior="move-conversation" title="Move conversation" aria-label="Move conversation">@include('partials.lsts-ai-icon', ['name' => 'move'])</button>
         @endif
-        <button class="icon-btn" data-behavior="attach-topbar" title="Upload files" aria-label="Upload files">@include('partials.lsts-ai-icon', ['name' => 'attach'])</button>
-        <button class="icon-btn" data-behavior="save-as-agent" title="Save as Agent" aria-label="Save as Agent">@include('partials.lsts-ai-icon', ['name' => 'agents'])</button>
-        <button class="icon-btn" data-behavior="export-chat" title="Export conversation" aria-label="Export conversation">@include('partials.lsts-ai-icon', ['name' => 'download'])</button>
+        <button class="icon-btn" data-behavior="export-chat" data-conversation-action title="Export conversation" aria-label="Export conversation" @unless($activeConversationId) hidden @endunless>@include('partials.lsts-ai-icon', ['name' => 'download'])</button>
       </div>
     </div>
 
@@ -371,6 +370,7 @@
   .conversation-breadcrumb-name{display:inline-block;padding:6px 12px;background:var(--input-bg);border:1px solid var(--input-border);color:var(--text-main);border-radius:8px;font-size:15px;white-space:nowrap;}
   .topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:16px;}
   .icon-btn{width:36px;height:36px;border-radius:8px;border:1px solid var(--topbar-border);background: var(--topbar-bg);cursor:pointer;display:flex;align-items:center;justify-content:center;color: var(--topbar-crumb);font-size:16px;transition: background 0.15s;}
+  .topbar-right .icon-btn[hidden]{display:none;}
   .icon-btn:hover{background: var(--surface);color: var(--topbar-link);}
   .move-conversation-btn{font-size:20px;font-weight:600;line-height:1;}
   .export-modal-overlay{position:fixed;inset:0;z-index:2000;background:rgba(20,37,32,.46);display:flex;align-items:center;justify-content:center;padding:20px;}
