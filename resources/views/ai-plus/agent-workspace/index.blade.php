@@ -195,13 +195,6 @@
           <span class="label">Use an Agent</span>
           <span class="desc">Choose from your saved Agents</span>
         </a>
-        @if(\App\Support\AgentBuilderAccess::allows(auth()->user()))
-        <a class="quick-btn" href="{{ route('ai-plus.agent-builder.index') }}">
-          <span class="icon">@include('partials.lsts-ai-icon', ['name' => 'agents'])</span>
-          <span class="label">Build with AI</span>
-          <span class="desc">Answer a few questions, then review a draft</span>
-        </a>
-        @endif
         @foreach($quickActions as $action)
         <button class="quick-btn" type="button" data-behavior="quick-{{ \Illuminate\Support\Str::slug($action['label']) }}">
           <span class="icon">{{ $action['icon'] }}</span>
@@ -209,6 +202,13 @@
           <span class="desc">{{ $action['desc'] }}</span>
         </button>
         @endforeach
+        @if(\App\Support\AgentBuilderAccess::allows(auth()->user()))
+        <a class="quick-btn" href="{{ route('ai-plus.agent-builder.index') }}">
+          <span class="icon">@include('partials.lsts-ai-icon', ['name' => 'agents'])</span>
+          <span class="label">Build with AI</span>
+          <span class="desc">Answer a few questions, then review a draft</span>
+        </a>
+        @endif
       </div>
     </div>
 
