@@ -195,6 +195,13 @@
           <span class="label">Use an Agent</span>
           <span class="desc">Choose from your saved Agents</span>
         </a>
+        @if(\App\Support\AgentBuilderAccess::allows(auth()->user()))
+        <a class="quick-btn" href="{{ route('ai-plus.agent-builder.index') }}">
+          <span class="icon">@include('partials.lsts-ai-icon', ['name' => 'agents'])</span>
+          <span class="label">Build with AI</span>
+          <span class="desc">Answer a few questions, then review a draft</span>
+        </a>
+        @endif
         @foreach($quickActions as $action)
         <button class="quick-btn" type="button" data-behavior="quick-{{ \Illuminate\Support\Str::slug($action['label']) }}">
           <span class="icon">{{ $action['icon'] }}</span>
@@ -375,8 +382,8 @@
   .empty-icon{width:auto;min-width:80px;height:auto;padding:16px 28px;border-radius:20px;background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);display:flex;align-items:center;justify-content:center;color: var(--gold-light);font-family:var(--lsts-font);font-size:32px;font-weight:600;margin-bottom:24px;white-space:nowrap;}
   .empty-state h3{font-family:var(--lsts-font);font-size:28px;font-weight:600;color: var(--section-title);margin-bottom:12px;}
   .empty-state p{color: var(--text-soft);font-size:17px;max-width:480px;margin-bottom:32px;}
-  .quick-actions{display:flex;justify-content:center;gap:12px;margin:0 auto;}
-  .quick-btn{padding:16px 20px;background: var(--surface);border:1px solid var(--surface-border);border-radius:12px;font-size:16px;color: var(--text-main);cursor:pointer;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:8px;transition: border-color 0.15s, background 0.15s;}
+  .quick-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:0 auto;max-width:720px;width:100%;}
+  .quick-btn{box-sizing:border-box;flex:0 1 220px;min-width:min(100%,180px);padding:16px 20px;background: var(--surface);border:1px solid var(--surface-border);border-radius:12px;font-size:16px;color: var(--text-main);cursor:pointer;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:8px;transition: border-color 0.15s, background 0.15s;}
   .quick-btn:hover{border-color: var(--navy);background: var(--input-bg);}
   .quick-btn .icon{font-size:24px;}
   .quick-btn .label{font-weight:500;}
@@ -435,7 +442,6 @@
   .chat-bubble img{max-width:100%;height:auto;}
 
   @media (max-width: 860px){
-    .quick-actions{grid-template-columns:1fr;}
     .sidebar{width:260px;}
     .workspace-resizer{display:none;}
   }
