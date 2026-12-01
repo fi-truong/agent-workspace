@@ -54,6 +54,7 @@ PROMPT;
                 ."\n\nAllowed group/category pairs:\n".json_encode(AgentCategories::CATEGORIES, JSON_THROW_ON_ERROR),
             $this->policy->safetyIdentifier($user),
             [$this->tool($draftMode)],
+            model: ChatModelService::resolve('gpt-6-sol'),
             reasoningEffort: 'none',
             requiredToolName: 'prepare_agent_builder_reply',
         );

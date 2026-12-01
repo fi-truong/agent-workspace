@@ -41,7 +41,7 @@ Mọi conversation, attachment, artifact và email draft thuộc về user tạo
 
 ### 4.2 Agent Workspace và RAG
 
-- Agent Builder mặc định tắt. Khi bật, Admin có thể giới hạn quyền dùng cho danh sách tài khoản thử nghiệm hoặc mở cho mọi tài khoản Admin, Staff và Teacher đang hoạt động đã chấp nhận AI Policy hiện hành. Admin tìm tài khoản thử nghiệm theo tên hoặc email và có thể điều chỉnh danh sách khi đổi phạm vi. Ở lượt đầu, Builder hỏi một hoặc hai câu ngắn để xác định phạm vi công việc và hỏi tài liệu cụ thể khi công việc phụ thuộc vào tài liệu đó. Sau khi user trả lời hoặc chọn dùng giả định hợp lý, Builder soạn bản nháp để xem lại. Nút Create Agent mới lưu Agent riêng tư và ghi nhận kết quả lập chỉ mục cho các tệp được chọn. Bản nháp thuộc phiên hiện tại và tệp chưa lưu được giữ trong tab đang mở.
+- Agent Builder mặc định tắt. Khi bật, Admin có thể giới hạn quyền dùng cho danh sách tài khoản thử nghiệm hoặc mở cho mọi tài khoản Admin, Staff và Teacher đang hoạt động đã chấp nhận AI Policy hiện hành. Admin tìm tài khoản thử nghiệm theo tên hoặc email và có thể điều chỉnh danh sách khi đổi phạm vi. Ở lượt đầu, Builder hỏi một hoặc hai câu ngắn để xác định phạm vi công việc và hỏi tài liệu cụ thể khi công việc phụ thuộc vào tài liệu đó. Sau khi user trả lời hoặc chọn dùng giả định hợp lý, Builder soạn bản nháp để xem lại bằng GPT-6 Sol nếu model này đang bật, nếu bị tắt thì dùng model mặc định. Usage ghi nhận model thực tế và credits theo đúng mức quy đổi. Nút Create Agent mới lưu Agent riêng tư và ghi nhận kết quả lập chỉ mục cho các tệp được chọn. Bản nháp thuộc phiên hiện tại và tệp chưa lưu được giữ trong tab đang mở.
 - Tạo, sửa, xóa Agent.
 - Cấu hình tên, mô tả, system prompt và knowledge file.
 - Gắn Agent với conversation.
