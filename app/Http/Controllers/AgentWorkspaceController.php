@@ -6,10 +6,13 @@ use App\Models\Agent;
 use App\Models\AppSetting;
 use App\Models\Conversation;
 use App\Models\ShowcaseUse;
+use App\Models\User;
 use App\Services\AgentConnectionService;
 use App\Services\AgentSharingService;
 use App\Services\ChatModelService;
 use App\Services\TokenQuotaService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -231,6 +234,82 @@ class AgentWorkspaceController extends Controller
             'recentEmailDrafts' => $recentEmailDrafts ?? collect(),
             'imageGenerationEnabled' => AppSetting::boolean('ai_plus_image_generation_enabled'),
         ]);
+    }
+
+    public function searchConversations(Request $request, AgentConnectionService $agentConnections): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['required', 'string', 'min:2'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $searchTerm = trim($validated['q']);
+        if (mb_strlen($searchTerm) < 2) {
+            return response()->json(['results' => [], 'has_more' => false]);
+        }
+        $page = (int) ($validated['page'] ?? 1);
+
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+
+        $escapedSearchTerm = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $searchTerm);
+        $likeTerm = '%'.$escapedSearchTerm.'%';
+        $matches = $user->conversations()
+            ->where('type', Conversation::TYPE_CHAT)
+            ->where(function (Builder $query) use ($likeTerm): void {
+                $query->whereRaw("title LIKE ? ESCAPE '!'", [$likeTerm])
+                    ->orWhereHas('messages', fn (Builder $messages) => $messages
+                        ->whereIn('role', ['user', 'assistant'])
+                        ->whereRaw("content LIKE ? ESCAPE '!'", [$likeTerm]));
+            })
+            ->with([
+                'agent:id,title,user_id,is_shared,sharing_access,sharing_scope,sharing_department',
+                'agent.sharedRecipients:users.id',
+                'messages' => fn (Builder $messages) => $messages
+                    ->whereIn('role', ['user', 'assistant'])
+                    ->whereRaw("content LIKE ? ESCAPE '!'", [$likeTerm])
+                    ->latest('id')
+                    ->limit(1),
+            ])
+            ->latest('updated_at')
+            ->offset(($page - 1) * 20)
+            ->limit(21)
+            ->get(['id', 'agent_id', 'title', 'updated_at']);
+
+        $hasMore = $matches->count() > 20;
+        $results = $matches->take(20)->map(function (Conversation $conversation) use ($user, $agentConnections, $searchTerm): array {
+            $agent = $conversation->agent;
+            $context = 'Quick Chat';
+            if ($conversation->agent_id !== null) {
+                $context = $agent && $agentConnections->canUse($user, $agent)
+                    ? $agent->title
+                    : 'Agent chat';
+            }
+
+            $matchingMessage = $conversation->messages->first();
+
+            return [
+                'id' => $conversation->id,
+                'title' => $conversation->title,
+                'context' => $context,
+                'excerpt' => $matchingMessage ? $this->searchExcerpt($matchingMessage->content, $searchTerm) : null,
+                'updated_at' => $conversation->updated_at?->toIso8601String(),
+                'url' => route('ai-plus.agent-workspace.index', ['conversation_id' => $conversation->id]),
+            ];
+        })->values();
+
+        return response()->json(['results' => $results, 'has_more' => $hasMore]);
+    }
+
+    private function searchExcerpt(string $content, string $searchTerm): string
+    {
+        $plainText = trim(preg_replace('/\s+/u', ' ', $content) ?? $content);
+        $position = mb_stripos($plainText, $searchTerm);
+        $start = max(0, ($position === false ? 0 : $position) - 55);
+        $excerpt = mb_substr($plainText, $start, 180);
+        $prefix = $start > 0 ? '…' : '';
+        $suffix = $start + mb_strlen($excerpt) < mb_strlen($plainText) ? '…' : '';
+
+        return $prefix.$excerpt.$suffix;
     }
 
     private function secureAttachmentUrls(string $content): string

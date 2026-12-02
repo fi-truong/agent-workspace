@@ -282,7 +282,7 @@ These IDs supplement the feature descriptions in Sections 4–7. “Existing” 
 | --- | --- | --- |
 | FR-01 | Only authenticated, active users who accepted the current AI Policy version can use AI+ modules; both the first-use confirmation page and the in-app AI Policy & Guidelines page allow switching between English and Vietnamese; direct access without a prerequisite is denied or redirected appropriately. | Existing |
 | FR-02 | Admin routes require the admin role; important actions record actor, action, target and time. Admin status does not itself grant access to private user chats/files. | Partly existing; audit matrix needed |
-| FR-03 | Users create standard/Agent chats, view history, rename, move and delete; another user cannot access them by guessing IDs. Deleted conversations do not appear in Recent Activity. | Existing |
+| FR-03 | Users create standard/Agent chats, view and search history by title or message content, rename, move and delete; search results include only the current user's chats and show the related Agent when the user still has access. Another user cannot access chats by guessing IDs. Deleted conversations do not appear in Recent Activity. | Existing |
 | FR-04 | Chat supports JSON and SSE; the client shows incremental text, errors and completion. A disconnected stream is not treated as a completed answer. | Existing; verify through production proxy |
 | FR-05 | AI+ applies no attachment count, per-file size or total upload size cap in chat. Infrastructure upload limits and file validation still apply. Source code context is capped at 20,000 characters and prompts at 5,000 characters. Source code is handled as text. | Existing |
 | FR-06 | An Agent has an owner, name, description, system prompt, avatar and knowledge; only its owner edits/deletes it. My Agents uses a consistent default card height, reserves a three-line description area, truncates long descriptions and provides an inline More/Less toggle that expands only the selected card. Knowledge uploads remain subject to infrastructure limits. | Existing |
@@ -398,6 +398,7 @@ Prepare Linux, PHP/Composer, Node for builds, production DB, HTTPS/reverse proxy
 | 2.2 | 23 Oct 2026 | Added owner-configured Agent connections, execution limits, permission checks, usage accounting and rollback switch |
 | 2.3 | 27 Oct 2026 | Added Luna/Sol selection, AI+ Credits, preserved legacy balances/history and snapshotted quota charges |
 | 2.4 | 30 Nov 2026 | Removed AI+ file upload count and size caps in Chat, Image Studio and Knowledge. Per-user credit quotas remain in effect. |
+| 2.5 | 02 Dec 2026 | Added chat history search by title and message content, with excerpts and Agent context subject to user access. |
 
 ## 23. End-to-end business scenarios
 

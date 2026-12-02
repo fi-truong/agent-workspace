@@ -282,7 +282,7 @@ Các ID dưới đây bổ sung phần mô tả chức năng ở mục 4–7. �
 | --- | --- | --- |
 | FR-01 | User đã đăng nhập, tài khoản active và đã chấp nhận phiên bản AI Policy hiện hành mới dùng được module AI+; trang xác nhận lần đầu và trang AI Policy & Guidelines bên trong cho phép chuyển đổi nội dung English/Tiếng Việt; truy cập trực tiếp route bảo vệ khi thiếu điều kiện bị từ chối/chuyển hướng đúng. | Hiện có |
 | FR-02 | Admin route chỉ dành cho admin; thao tác quản trị quan trọng ghi actor, action, target và thời gian. Quyền admin không mặc nhiên cho phép đọc chat/file riêng của user. | Hiện có một phần; cần ma trận audit |
-| FR-03 | User tạo chat thường/Agent, xem lịch sử, đổi tên, di chuyển, xóa; user khác không thể truy cập bằng ID đoán được. Recent Activity không hiển thị conversation đã xóa. | Hiện có |
+| FR-03 | User tạo chat thường/Agent, xem và tìm kiếm lịch sử theo tiêu đề/nội dung tin nhắn, đổi tên, di chuyển, xóa; kết quả tìm kiếm chỉ gồm chat của chính user và hiển thị Agent liên quan nếu user còn quyền. User khác không thể truy cập bằng ID đoán được. Recent Activity không hiển thị conversation đã xóa. | Hiện có |
 | FR-04 | Chat hỗ trợ JSON và SSE; client hiển thị nội dung tăng dần, lỗi và kết quả hoàn tất. Stream đứt giữa chừng không được xem là câu trả lời hoàn tất. | Hiện có; kiểm tra qua proxy thật |
 | FR-05 | AI+ không đặt ngưỡng số lượng, dung lượng từng tệp hoặc tổng dung lượng đính kèm chat. Giới hạn tải lên của hạ tầng và kiểm tra định dạng vẫn áp dụng. Ngữ cảnh mã nguồn tối đa 20.000 ký tự và prompt tối đa 5.000 ký tự. Mã nguồn được xử lý dưới dạng văn bản. | Hiện có |
 | FR-06 | Agent có owner, tên, mô tả, system prompt, avatar, knowledge; chỉ owner sửa/xóa. Danh sách My Agents có chiều cao thẻ mặc định đồng nhất; vùng mô tả dành ba dòng, rút gọn mô tả dài và có nút More/Less để chỉ mở rộng thẻ được chọn. Knowledge chịu giới hạn tải lên của hạ tầng. | Hiện có |
@@ -398,6 +398,7 @@ Chuẩn bị Linux, PHP/Composer, Node để build, database production, HTTPS/r
 | 2.2 | 23/10/2026 | Bổ sung kết nối Agent theo cấu hình chủ sở hữu, giới hạn thực thi, kiểm tra quyền, quota và công tắc rollback |
 | 2.3 | 27/10/2026 | Thêm chọn Luna/Sol, AI+ Credits, giữ số dư/lịch sử cũ và lưu snapshot mức trừ quota |
 | 2.4 | 30/11/2026 | Bỏ ngưỡng số lượng và dung lượng tải tệp do AI+ đặt trong Chat, Image Studio và Knowledge. Giữ quota credits theo người dùng. |
+| 2.5 | 02/12/2026 | Thêm tìm kiếm lịch sử chat theo tiêu đề và nội dung tin nhắn, có trích đoạn và thông tin Agent trong phạm vi quyền của user. |
 
 ## 23. Kịch bản nghiệp vụ đầu cuối
 

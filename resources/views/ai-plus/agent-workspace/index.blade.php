@@ -45,9 +45,23 @@
     </div>
 
     <div class="chat-list">
-      <div class="chat-list-section">
-        Quick Chats
-        <button type="button" class="add-btn" title="New chat" data-behavior="new-quick-chat"><span aria-hidden="true">+</span> New chat</button>
+      <div class="chat-list-section quick-chats-section">
+        <span>Quick Chats</span>
+        <div class="quick-chats-actions">
+          <button type="button" class="chat-search-toggle" data-behavior="toggle-chat-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="chat-search-panel">
+            @include('partials.lsts-ai-icon', ['name' => 'search'])
+          </button>
+          <button type="button" class="add-btn" title="New chat" data-behavior="new-quick-chat"><span aria-hidden="true">+</span> New chat</button>
+        </div>
+      </div>
+      <div class="chat-search-panel" id="chat-search-panel" data-chat-search-panel hidden>
+        <label class="sr-only" for="chat-history-search">Search chats</label>
+        <div class="chat-search-input-wrap">
+          <span class="chat-search-input-icon">@include('partials.lsts-ai-icon', ['name' => 'search'])</span>
+          <input id="chat-history-search" class="chat-search-input" type="search" autocomplete="off" placeholder="Search chats..." data-search-url="{{ route('ai-plus.agent-workspace.conversations.search') }}">
+        </div>
+        <p class="chat-search-status" data-chat-search-status role="status" aria-live="polite" hidden></p>
+        <div class="chat-search-results" data-chat-search-results hidden></div>
       </div>
       @foreach($quickConversations as $conv)
       <div class="chat-item-wrap">
@@ -301,8 +315,33 @@
   .ws-tab .icon{font-size:18px;}
 
   /* Chat List */
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
   .chat-list{flex:1;overflow-y:auto;padding:0 12px 16px;}
   .chat-list-section{color: var(--text-soft);font-size:13px;font-weight:500;text-transform:uppercase;letter-spacing:0.08em;padding:16px 8px 8px;display:flex;justify-content:space-between;align-items:center;}
+  .quick-chats-actions{display:flex;align-items:center;gap:6px;}
+  .quick-chats-section .add-btn{font-size:13px;white-space:nowrap;}
+  .chat-search-toggle{width:32px;height:32px;display:grid;place-items:center;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--text-soft);cursor:pointer;transition:background .15s,color .15s,border-color .15s;}
+  .chat-search-toggle .lsts-icon{width:17px;height:17px;}
+  .chat-search-toggle:hover,.chat-search-toggle[aria-expanded="true"]{background:var(--input-bg);border-color:var(--surface-border);color:var(--topbar-link,var(--gold-light));}
+  .chat-search-toggle:focus-visible,.chat-search-input:focus-visible{outline:2px solid var(--navy);outline-offset:2px;}
+  .chat-search-panel{padding:0 8px 10px;}
+  .chat-search-panel[hidden],.chat-search-status[hidden],.chat-search-results[hidden]{display:none;}
+  .chat-search-input-wrap{position:relative;}
+  .chat-search-input-icon{position:absolute;left:11px;top:50%;transform:translateY(-50%);display:flex;color:var(--text-soft);pointer-events:none;}
+  .chat-search-input-icon .lsts-icon{width:16px;height:16px;}
+  .chat-search-input{width:100%;box-sizing:border-box;padding:9px 10px 9px 34px;border:1px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-main);font:inherit;font-size:13px;}
+  .chat-search-input::placeholder{color:var(--text-soft);opacity:.85;}
+  .chat-search-status{margin:8px 2px;color:var(--text-soft);font-size:12px;line-height:1.4;}
+  .chat-search-results{display:flex;flex-direction:column;gap:6px;}
+  .chat-search-result{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border:1px solid var(--surface-border);border-radius:8px;background:var(--page-bg);text-decoration:none;transition:background .15s,border-color .15s;}
+  .chat-search-result:hover{background:var(--input-bg);border-color:var(--topbar-border);}
+  .chat-search-result-title{overflow:hidden;color:var(--text-main);font-size:14px;font-weight:600;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+  .chat-search-result-meta{display:block;overflow:hidden;color:var(--text-soft);font-size:11px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+  .chat-search-result-excerpt{display:-webkit-box;overflow:hidden;color:var(--text-main);font-size:12px;line-height:1.45;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:3;}
+  .chat-search-more{width:100%;padding:9px 10px;border:1px solid var(--surface-border);border-radius:8px;background:transparent;color:var(--topbar-link,var(--gold-light));font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+  .chat-search-more:hover:not(:disabled){background:var(--input-bg);}
+  .chat-search-more:disabled{cursor:wait;opacity:.7;}
+  .chat-list.chat-search-active>:not(.quick-chats-section):not(.chat-search-panel){display:none;}
   .section-link{color: var(--text-soft);text-decoration:none;transition:color 0.15s;}
   .section-link:hover{color: var(--topbar-link, var(--gold-light));}
   .add-btn{background:none;border:none;color: var(--text-soft);cursor:pointer;font-size:16px;padding:0;}

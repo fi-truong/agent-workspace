@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const emptyState = document.querySelector('.empty-state');
   const main = document.querySelector('main.main');
   const inputArea = document.querySelector('.input-area');
+  const chatList = document.querySelector('.chat-list');
 
   if (!sendBtn || !textarea || !main) return;
 
@@ -1777,6 +1778,172 @@ document.addEventListener('DOMContentLoaded', function () {
     if (behavior) {
       btn.addEventListener('click', behavior);
     }
+  });
+
+  const chatSearchToggle = document.querySelector('[data-behavior="toggle-chat-search"]');
+  const chatSearchPanel = document.querySelector('[data-chat-search-panel]');
+  const chatSearchInput = document.querySelector('#chat-history-search');
+  const chatSearchStatus = document.querySelector('[data-chat-search-status]');
+  const chatSearchResults = document.querySelector('[data-chat-search-results]');
+  let chatSearchTimer = null;
+  let chatSearchController = null;
+  let chatSearchPage = 1;
+
+  function resetChatSearch() {
+    window.clearTimeout(chatSearchTimer);
+    chatSearchController?.abort();
+    chatSearchInput.value = '';
+    chatList?.classList.remove('chat-search-active');
+    chatSearchResults.replaceChildren();
+    chatSearchResults.hidden = true;
+    chatSearchStatus.textContent = '';
+    chatSearchStatus.hidden = true;
+  }
+
+  function closeChatSearch() {
+    chatSearchPanel.hidden = true;
+    chatSearchToggle.setAttribute('aria-expanded', 'false');
+    chatSearchToggle.setAttribute('aria-label', 'Search chats');
+    chatSearchToggle.title = 'Search chats';
+    resetChatSearch();
+  }
+
+  function renderChatSearchResults(data, append = false) {
+    if (!append) {
+      chatSearchResults.replaceChildren();
+    }
+    chatSearchResults.querySelector('[data-chat-search-more]')?.remove();
+    const results = Array.isArray(data.results) ? data.results : [];
+    if (results.length === 0) {
+      chatSearchStatus.textContent = append ? 'No more chats found.' : 'No chats found. Try another keyword.';
+      chatSearchStatus.hidden = false;
+      chatSearchResults.hidden = !append;
+      return;
+    }
+
+    results.forEach((result) => {
+      const link = document.createElement('a');
+      link.className = 'chat-search-result';
+      link.href = result.url;
+
+      const title = document.createElement('span');
+      title.className = 'chat-search-result-title';
+      title.textContent = result.title || 'Untitled chat';
+      link.appendChild(title);
+
+      const details = [result.context];
+      if (result.updated_at) {
+        const date = new Date(result.updated_at);
+        if (!Number.isNaN(date.getTime())) {
+          details.push(date.toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric'}));
+        }
+      }
+      const meta = document.createElement('span');
+      meta.className = 'chat-search-result-meta';
+      meta.textContent = details.filter(Boolean).join(' · ');
+      link.appendChild(meta);
+
+      if (result.excerpt) {
+        const excerpt = document.createElement('span');
+        excerpt.className = 'chat-search-result-excerpt';
+        excerpt.textContent = result.excerpt;
+        link.appendChild(excerpt);
+      }
+
+      chatSearchResults.appendChild(link);
+    });
+
+    const shownCount = chatSearchResults.querySelectorAll('.chat-search-result').length;
+    chatSearchStatus.textContent = `${shownCount} chat${shownCount === 1 ? '' : 's'} shown.`;
+    chatSearchStatus.hidden = false;
+    chatSearchResults.hidden = false;
+
+    if (data.has_more) {
+      const moreButton = document.createElement('button');
+      moreButton.type = 'button';
+      moreButton.className = 'chat-search-more';
+      moreButton.dataset.chatSearchMore = 'true';
+      moreButton.textContent = 'Load more results';
+      moreButton.addEventListener('click', () => {
+        moreButton.disabled = true;
+        moreButton.textContent = 'Loading…';
+        searchChats(chatSearchInput.value.trim(), chatSearchPage + 1, true);
+      });
+      chatSearchResults.appendChild(moreButton);
+    }
+  }
+
+  async function searchChats(term, page = 1, append = false) {
+    const controller = new AbortController();
+    chatSearchController = controller;
+    const params = new URLSearchParams({q: term, page: String(page)});
+
+    try {
+      const response = await fetch(`${chatSearchInput.dataset.searchUrl}?${params}`, {
+        headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Chat search request failed.');
+
+      const data = await response.json();
+      if (chatSearchInput.value.trim() !== term || chatSearchPanel.hidden) return;
+      chatSearchPage = page;
+      renderChatSearchResults(data, append);
+    } catch (error) {
+      if (error.name === 'AbortError' || chatSearchInput.value.trim() !== term) return;
+      chatSearchStatus.textContent = 'Could not search chats. Please try again.';
+      chatSearchStatus.hidden = false;
+      const moreButton = chatSearchResults.querySelector('[data-chat-search-more]');
+      if (append && moreButton) {
+        moreButton.disabled = false;
+        moreButton.textContent = 'Load more results';
+      } else {
+        chatSearchResults.hidden = true;
+      }
+    }
+  }
+
+  chatSearchToggle?.addEventListener('click', () => {
+    if (!chatSearchPanel || !chatSearchInput) return;
+    if (chatSearchPanel.hidden) {
+      chatSearchPanel.hidden = false;
+      chatSearchToggle.setAttribute('aria-expanded', 'true');
+      chatSearchToggle.setAttribute('aria-label', 'Close chat search');
+      chatSearchToggle.title = 'Close chat search';
+      chatSearchInput.focus();
+    } else {
+      closeChatSearch();
+    }
+  });
+
+  chatSearchInput?.addEventListener('input', () => {
+    const term = chatSearchInput.value.trim();
+    chatSearchController?.abort();
+    window.clearTimeout(chatSearchTimer);
+    chatSearchPage = 1;
+    chatSearchResults.replaceChildren();
+    chatList?.classList.toggle('chat-search-active', term.length > 0);
+    chatSearchResults.hidden = true;
+
+    if (!term) {
+      chatSearchStatus.textContent = '';
+      chatSearchStatus.hidden = true;
+      return;
+    }
+    if (term.length < 2) {
+      chatSearchStatus.textContent = 'Enter at least 2 characters to search.';
+      chatSearchStatus.hidden = false;
+      return;
+    }
+
+    chatSearchStatus.textContent = 'Searching…';
+    chatSearchStatus.hidden = false;
+    chatSearchTimer = window.setTimeout(() => searchChats(term), 250);
+  });
+
+  chatSearchInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeChatSearch();
   });
 
   // Returning to the Chat tab intentionally clears the client-side Agent

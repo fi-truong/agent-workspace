@@ -89,6 +89,8 @@ Route::prefix('ai-plus')->name('ai-plus.')->middleware(['auth', 'ai.policy'])->g
         ->name('conversations.export');
     Route::delete('/agent-workspace/conversations/{conversation}', [ChatMessageController::class, 'destroy'])
         ->name('conversations.destroy');
+    Route::get('/agent-workspace/conversations/search', [AgentWorkspaceController::class, 'searchConversations'])
+        ->name('agent-workspace.conversations.search');
     Route::get('/agent-workspace', [AgentWorkspaceController::class, 'index'])->name('agent-workspace.index');
     Route::get('/agent-workspace/images', [ImageWorkspaceController::class, 'index'])->name('agent-workspace.images.index');
     Route::get('/agent-workspace/images/{message}/download', [ChatMessageController::class, 'downloadImage'])->name('agent-workspace.images.download');
