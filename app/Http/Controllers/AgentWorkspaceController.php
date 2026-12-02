@@ -257,6 +257,8 @@ class AgentWorkspaceController extends Controller
             ->where('type', Conversation::TYPE_CHAT)
             ->where(function (Builder $query) use ($likeTerm): void {
                 $query->whereRaw("title LIKE ? ESCAPE '!'", [$likeTerm])
+                    ->orWhereHas('agent', fn (Builder $agent) => $agent
+                        ->whereRaw("title LIKE ? ESCAPE '!'", [$likeTerm]))
                     ->orWhereHas('messages', fn (Builder $messages) => $messages
                         ->whereIn('role', ['user', 'assistant'])
                         ->whereRaw("content LIKE ? ESCAPE '!'", [$likeTerm]));

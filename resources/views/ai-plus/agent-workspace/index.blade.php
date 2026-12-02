@@ -58,7 +58,7 @@
         <label class="sr-only" for="chat-history-search">Search chats</label>
         <div class="chat-search-input-wrap">
           <span class="chat-search-input-icon">@include('partials.lsts-ai-icon', ['name' => 'search'])</span>
-          <input id="chat-history-search" class="chat-search-input" type="search" autocomplete="off" placeholder="Search chats..." data-search-url="{{ route('ai-plus.agent-workspace.conversations.search') }}">
+          <input id="chat-history-search" class="chat-search-input" type="search" autocomplete="off" placeholder="Search chats or Agents..." data-search-url="{{ route('ai-plus.agent-workspace.conversations.search') }}">
         </div>
         <p class="chat-search-status" data-chat-search-status role="status" aria-live="polite" hidden></p>
         <div class="chat-search-results" data-chat-search-results hidden></div>
