@@ -12,6 +12,7 @@ use App\Services\AgentSharingService;
 use App\Services\ChatModelService;
 use App\Services\TokenQuotaService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -236,7 +237,7 @@ class AgentWorkspaceController extends Controller
         ]);
     }
 
-    public function searchConversations(Request $request, AgentConnectionService $agentConnections): JsonResponse
+    public function searchConversations(Request $request, AgentSharingService $agentSharing): JsonResponse
     {
         $validated = $request->validate([
             'q' => ['required', 'string', 'min:2'],
@@ -253,12 +254,18 @@ class AgentWorkspaceController extends Controller
 
         $escapedSearchTerm = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $searchTerm);
         $likeTerm = '%'.$escapedSearchTerm.'%';
+        $matchingAgents = Agent::query()
+            ->select('agents.id')
+            ->whereRaw("title LIKE ? ESCAPE '!'", [$likeTerm])
+            ->where(fn (Builder $agent) => $agent->where('agents.user_id', $user->id)
+                ->orWhere('sharing_access', '!=', 'copy'));
+        $agentSharing->constrain($matchingAgents, $user);
+
         $matches = $user->conversations()
             ->where('type', Conversation::TYPE_CHAT)
-            ->where(function (Builder $query) use ($likeTerm): void {
+            ->where(function (Builder $query) use ($likeTerm, $matchingAgents): void {
                 $query->whereRaw("title LIKE ? ESCAPE '!'", [$likeTerm])
-                    ->orWhereHas('agent', fn (Builder $agent) => $agent
-                        ->whereRaw("title LIKE ? ESCAPE '!'", [$likeTerm]))
+                    ->orWhereIn('agent_id', $matchingAgents)
                     ->orWhereHas('messages', fn (Builder $messages) => $messages
                         ->whereIn('role', ['user', 'assistant'])
                         ->whereRaw("content LIKE ? ESCAPE '!'", [$likeTerm]));
@@ -266,7 +273,7 @@ class AgentWorkspaceController extends Controller
             ->with([
                 'agent:id,title,user_id,is_shared,sharing_access,sharing_scope,sharing_department',
                 'agent.sharedRecipients:users.id',
-                'messages' => fn (Builder $messages) => $messages
+                'messages' => fn (HasMany $messages) => $messages
                     ->whereIn('role', ['user', 'assistant'])
                     ->whereRaw("content LIKE ? ESCAPE '!'", [$likeTerm])
                     ->latest('id')
@@ -278,11 +285,11 @@ class AgentWorkspaceController extends Controller
             ->get(['id', 'agent_id', 'title', 'updated_at']);
 
         $hasMore = $matches->count() > 20;
-        $results = $matches->take(20)->map(function (Conversation $conversation) use ($user, $agentConnections, $searchTerm): array {
+        $results = $matches->take(20)->map(function (Conversation $conversation) use ($user, $agentSharing, $searchTerm): array {
             $agent = $conversation->agent;
             $context = 'Quick Chat';
             if ($conversation->agent_id !== null) {
-                $context = $agent && $agentConnections->canUse($user, $agent)
+                $context = $agent && $agentSharing->canUse($user, $agent)
                     ? $agent->title
                     : 'Agent chat';
             }
