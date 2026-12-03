@@ -21,6 +21,7 @@ use App\Http\Controllers\AgentWorkspaceController;
 use App\Http\Controllers\AiArtifactController;
 use App\Http\Controllers\AiPlusController;
 use App\Http\Controllers\AiPlusGuideController;
+use App\Http\Controllers\AiPlusGuideDocumentController;
 use App\Http\Controllers\AiPolicyAcceptanceController;
 use App\Http\Controllers\AiPolicyController;
 use App\Http\Controllers\Auth\MicrosoftAuthController;
@@ -74,6 +75,9 @@ Route::prefix('ai-plus')->name('ai-plus.')->middleware(['auth', 'ai.policy'])->g
         Route::post('agents', [AgentBuilderController::class, 'create'])->middleware('throttle:agent-upload')->block(450, 10)->name('create');
     });
     Route::get('/artifacts/{artifact}/download', [AiArtifactController::class, 'download'])->name('artifacts.download');
+    Route::get('/guides/{guide}', [AiPlusGuideDocumentController::class, 'show'])
+        ->where('guide', 'user-guide|tutorial')
+        ->name('guides.download');
     Route::delete('/artifacts/{artifact}', [AiArtifactController::class, 'destroy'])->name('artifacts.destroy');
     Route::get('/agent-workspace/attachments/{conversation}/{filename}', [ChatMessageController::class, 'attachment'])
         ->where('filename', '[A-Za-z0-9_.-]+')

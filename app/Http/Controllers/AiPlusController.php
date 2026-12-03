@@ -87,6 +87,15 @@ class AiPlusController extends Controller
                 'ctaLabel' => 'View my activity',
                 'url' => route('ai-plus.my-usage.index'),
             ],
+            [
+                'icon' => 'GD',
+                'title' => 'AI+ Guides',
+                'description' => 'Find your way around AI+ or follow a step-by-step guide to create your first Agent.',
+                'resources' => [
+                    ['slug' => 'user-guide', 'label' => 'Read the User Guide'],
+                    ['slug' => 'tutorial', 'label' => 'Follow the Tutorial'],
+                ],
+            ],
         ];
 
         $previousQuoteId = $request->cookie(self::HOMEPAGE_QUOTE_COOKIE);

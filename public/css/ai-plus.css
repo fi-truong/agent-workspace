@@ -436,6 +436,9 @@ section + section{ border-top:1px solid var(--line); }
 }
 .card .cta .arrow{ transition: transform .18s ease; }
 .card:hover .cta .arrow{ transform: translateX(3px); }
+.guide-resource-links{ display:flex; flex-direction:column; gap:8px; }
+.guide-resource-link{ border-top:1px solid var(--line); padding-top:8px; text-decoration:none; }
+.guide-resource-link:first-child{ border-top:0; padding-top:0; }
 
 /* Featured showcase card spans wider with strip */
 .showcase{

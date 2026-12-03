@@ -86,19 +86,37 @@
       <div class="section-head">
         <h2>Guidance & Account</h2>
       </div>
-      <div class="grid cols-2">
+      <div class="grid cols-3 guidance-cards">
         @foreach($guidanceCards as $card)
+        @if(empty($card['resources']))
         <a class="card" href="{{ $card['url'] }}" aria-labelledby="home-card-{{ $card['icon'] }}">
+        @else
+        <div class="card guide-card" aria-labelledby="home-card-{{ $card['icon'] }}">
+        @endif
           <div class="icon">
             @include('partials.lsts-ai-icon', ['name' => match ($card['icon']) {
               'AW' => 'chat', 'PL' => 'book', 'AT' => 'agents', 'SH' => 'users',
-              'SU' => 'support', 'PG' => 'policy', 'MU' => 'usage', default => 'file',
+              'SU' => 'support', 'PG' => 'policy', 'MU' => 'usage', 'GD' => 'book', default => 'file',
             }])
           </div>
           <h3 id="home-card-{{ $card['icon'] }}">{{ $card['title'] }}</h3>
           <p>{{ $card['description'] }}</p>
+          @if(!empty($card['resources']))
+          <div class="guide-resource-links">
+            @foreach($card['resources'] as $resource)
+            <a class="cta guide-resource-link" href="{{ route('ai-plus.guides.download', $resource['slug']) }}" target="_blank" rel="noopener">
+              {{ $resource['label'] }} <span class="arrow" aria-hidden="true">→</span>
+            </a>
+            @endforeach
+          </div>
+          @else
           <span class="cta">{{ $card['ctaLabel'] }} <span class="arrow" aria-hidden="true">→</span></span>
+          @endif
+        @if(empty($card['resources']))
         </a>
+        @else
+        </div>
+        @endif
         @endforeach
       </div>
     </div>

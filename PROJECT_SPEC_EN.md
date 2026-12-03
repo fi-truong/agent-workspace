@@ -102,13 +102,14 @@ All conversations, attachments, artifacts and email drafts belong to the creatin
 
 ### 4.8 Workshop materials
 
-- Support and the homepage do not display a workshop materials link. The sixteen-agent sample ZIP remains available through its direct download route.
-- The simulated training package ships with the source in `resources/training`, outside the public directory. Its download route uses the same sign-in and AI Policy acceptance requirements as Support; the homepage does not advertise the link. No migration or separate environment setting is required.
+- Support and the homepage do not display a link to the workshop training package. The sixteen-agent sample ZIP remains available through its direct download route.
+- The simulated training package ships with the source in `resources/training`, outside the public directory. Its download route uses the same sign-in and AI Policy acceptance requirements as Support; the homepage does not advertise the package link. No migration or separate environment setting is required.
 
 ### 4.9 Homepage
 
 - The homepage displays one of 20 curated AI quotes with the speaker’s name and role. Each page load randomly selects a quote and excludes the one most recently shown in the same browser session.
 - The collection has 10 original quotes and 10 quotes about the role of people in AI use. To remove a group from rotation, omit it from `ACTIVE_QUOTES` in `app/Support/HomepageQuotes.php`.
+- Guidance & Account shows three cards in this order: AI Policy & Guidelines, My Usage and AI+ Guides. AI+ Guides occupies the rightmost column and opens the User Guide first, followed by the Tutorial. Both PDFs live outside the public directory and are served only through routes that require sign-in and AI Policy acceptance.
 
 ## 5. AI Tools and Artifacts Phase 1
 
