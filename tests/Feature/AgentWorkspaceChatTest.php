@@ -2369,6 +2369,81 @@ it('reads a real Excel attachment before sending the chat request', function () 
     }
 });
 
+it('sends all readable Excel sheets and rows without relying on prompt keywords', function () {
+    config([
+        'openai.api_key' => 'sk-test',
+        'openai.rag_embeddings_enabled' => false,
+        'openai.rag_chunk_chars' => 100,
+        'openai.rag_chunk_overlap' => 0,
+        'openai.rag_top_k' => 1,
+    ]);
+
+    $spreadsheet = new Spreadsheet;
+    $firstSheet = $spreadsheet->getActiveSheet();
+    $firstSheet->setTitle('Staff');
+    $staffRows = [['Name', 'Department']];
+    for ($rowNumber = 1; $rowNumber <= 30; $rowNumber++) {
+        $staffRows[] = ['Sample One '.$rowNumber, 'Teaching'];
+    }
+    $firstSheet->fromArray($staffRows);
+    $secondSheet = $spreadsheet->createSheet();
+    $secondSheet->setTitle('Support');
+    $secondSheet->fromArray([
+        ['Name', 'Department'],
+        ['Final Row Marker', 'School Operations'],
+    ]);
+    $path = tempnam(sys_get_temp_dir(), 'complete-chat-xlsx-');
+    (new Xlsx($spreadsheet))->save($path);
+
+    try {
+        $this->postJson('/ai-plus/agent-workspace/send', [
+            'message' => 'Create a webpage based on this file.',
+            'documents' => [[
+                'name' => 'staff-list.xlsx',
+                'data_url' => 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'.base64_encode(file_get_contents($path)),
+            ]],
+        ])->assertOk();
+
+        expect(Message::where('role', 'user')->sole()->internal_context)
+            ->toContain('[Sheet: Staff]')
+            ->toContain('Sample One')
+            ->toContain('[Sheet: Support]')
+            ->toContain('Final Row Marker')
+            ->not->toContain('[FULL DOCUMENT CONTEXT TRUNCATED:');
+    } finally {
+        @unlink($path);
+        $spreadsheet->disconnectWorksheets();
+    }
+});
+
+it('marks an Excel attachment as partial when it exceeds the model context budget', function () {
+    config(['openai.api_key' => 'sk-test']);
+
+    $spreadsheet = new Spreadsheet;
+    $spreadsheet->getActiveSheet()->fromArray([
+        [str_repeat('A', 32000), str_repeat('B', 1200)],
+    ]);
+    $path = tempnam(sys_get_temp_dir(), 'partial-chat-xlsx-');
+    (new Xlsx($spreadsheet))->save($path);
+
+    try {
+        $this->postJson('/ai-plus/agent-workspace/send', [
+            'message' => 'Check this spreadsheet.',
+            'documents' => [[
+                'name' => 'large-workbook.xlsx',
+                'data_url' => 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'.base64_encode(file_get_contents($path)),
+            ]],
+        ])->assertOk();
+
+        expect(Message::where('role', 'user')->sole()->internal_context)
+            ->toContain('[FULL DOCUMENT CONTEXT TRUNCATED:')
+            ->toContain('Do not claim complete coverage');
+    } finally {
+        @unlink($path);
+        $spreadsheet->disconnectWorksheets();
+    }
+});
+
 it('keeps Word, Excel, PDF, and an image together in one chat turn', function () {
     config(['openai.api_key' => 'sk-test']);
 

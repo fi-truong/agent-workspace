@@ -773,7 +773,8 @@ class ChatMessageController extends Controller
             $autoDocumentTranslation,
             max(0, self::MAX_VISION_IMAGES - count($images)),
         );
-        $fullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($request->message);
+        $fullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($request->message)
+            || $this->hasSpreadsheetAttachments($documents);
         // PDF scan được render thành ảnh ở server và đi qua cùng luồng vision với ảnh người dùng gửi.
         $images = array_merge($images, $scannedPdfImages);
 
@@ -1310,7 +1311,8 @@ class ChatMessageController extends Controller
         $scannedPdfImages = [];
         $sourceRecords = [];
         $renderedPdfPages = [];
-        $fullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($query);
+        $requestedFullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($query);
+        $fullDocumentCoverage = $requestedFullDocumentCoverage || $this->hasSpreadsheetAttachments($documents);
         $fullDocumentChars = 0;
         $fullDocumentTruncated = false;
 
@@ -1343,6 +1345,8 @@ class ChatMessageController extends Controller
             }
 
             $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            $isSpreadsheet = in_array($extension, ['xls', 'xlsx'], true);
+            $documentRequiresFullContext = $requestedFullDocumentCoverage || $isSpreadsheet;
 
             if (! in_array($extension, KnowledgeService::CHAT_DOCUMENT_EXTENSIONS, true)) {
                 $sourceRecords[] = [
@@ -1393,13 +1397,13 @@ class ChatMessageController extends Controller
                 ? self::MAX_TRANSLATION_DOCUMENT_CONTEXT_CHARS
                 : ($forTranslation
                 ? self::MAX_TRANSLATION_DOCUMENT_CONTEXT_CHARS
-                : ($fullDocumentCoverage
+                : ($documentRequiresFullContext
                     ? max(0, self::MAX_FULL_DOCUMENT_CONTEXT_CHARS - $fullDocumentChars)
                     : self::MAX_DOCUMENT_CONTEXT_CHARS));
             if ($text !== '' && ! $isSourceCode && $requestedPdfPages !== null) {
                 $filteredText = $knowledgeService->filterAndTruncate($text, $documentContextLimit);
                 $text = $filteredText;
-            } elseif ($text !== '' && ! $isSourceCode && $fullDocumentCoverage && ! $forTranslation) {
+            } elseif ($text !== '' && ! $isSourceCode && $documentRequiresFullContext && ! $forTranslation) {
                 $filteredText = $knowledgeService->filterAndTruncate($text, PHP_INT_MAX);
                 $fullDocumentTruncated = $fullDocumentTruncated || mb_strlen($filteredText) > $documentContextLimit;
                 $text = Str::limit($filteredText, $documentContextLimit);
@@ -1412,7 +1416,7 @@ class ChatMessageController extends Controller
                     ? "[Nội dung trích xuất riêng từ trang PDF {$requestedPdfPages[0]}"
                         .($requestedPdfPages[1] > $requestedPdfPages[0] ? '–'.$requestedPdfPages[1] : '')
                         ." của {$name}. Chỉ dùng các trang được chỉ định; không suy luận từ trích đoạn ở trang khác.]\n{$text}"
-                    : (($forTranslation || $fullDocumentCoverage) ? $text : $knowledgeService->retrieveInlineContext($text, $query, $name)))
+                    : (($forTranslation || $documentRequiresFullContext) ? $text : $knowledgeService->retrieveInlineContext($text, $query, $name)))
                 : '';
 
             if ($isSourceCode && $text !== '') {
@@ -1489,6 +1493,19 @@ class ChatMessageController extends Controller
     private function requestsComprehensiveDocumentCoverage(string $query): bool
     {
         return preg_match('/\b(?:thống\s*kê|tổng\s*hợp|liệt\s*kê|đầy\s*đủ|toàn\s*bộ|tất\s*cả|cả\s*năm(?:\s*học)?|summari[sz]e|compile|catalog|inventory|entire|whole|all\s+(?:of\s+)?the|every)\b/iu', $query) === 1;
+    }
+
+    /** @param  array<int, array{name?: string, data_url?: string}>  $documents */
+    private function hasSpreadsheetAttachments(array $documents): bool
+    {
+        foreach ($documents as $document) {
+            $name = (string) ($document['name'] ?? '');
+            if (in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), ['xls', 'xlsx'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return array{0: int, 1: int}|null */
