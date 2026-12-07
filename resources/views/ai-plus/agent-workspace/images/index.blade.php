@@ -28,6 +28,7 @@ window.__IMAGE_CONVERSATION_ID__ = @json($activeConversationId);
     </div>
     <div class="image-sidebar-footer"><div class="image-user-avatar">{{ $userInitials }}</div><div><strong>{{ $userName }}</strong>@if($tokenQuota)<small data-token-quota>{{ \App\Services\ChatModelService::formatCredits($tokenQuota['used']) }} / {{ \App\Services\ChatModelService::formatCredits($tokenQuota['limit']) }} credits used</small>@endif</div></div>
   </aside>
+  <div class="image-workspace-resizer" role="separator" aria-orientation="vertical" aria-label="Resize image sidebar" aria-valuemin="220" aria-valuemax="480" aria-valuenow="256" tabindex="0"></div>
   <main class="image-main">
     <header class="image-topbar"><div><h1>Image Studio</h1><span class="image-model">GPT Image</span></div>@if($activeConversationTitle)<span class="image-session-title">{{ $activeConversationTitle }}</span>@endif</header>
     <section class="image-results" id="image-results" aria-live="polite">

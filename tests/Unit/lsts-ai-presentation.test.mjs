@@ -15,6 +15,8 @@ const [
     agents,
     chat,
     themes,
+    imageScript,
+    imageView,
 ] = await Promise.all([
     read('public/css/lsts-typography.css'),
     read('public/css/ai-plus.css'),
@@ -25,6 +27,8 @@ const [
     read('resources/views/ai-plus/agent-workspace/agents/index.blade.php'),
     read('resources/views/ai-plus/agent-workspace/index.blade.php'),
     read('resources/views/partials/theme-switcher.blade.php'),
+    read('public/js/image-workspace.js'),
+    read('resources/views/ai-plus/agent-workspace/images/index.blade.php'),
 ]);
 const base = typography + aiPlus;
 const styles = (markup) =>
@@ -344,6 +348,48 @@ test('keeps Image Studio history available on mobile and the theme picker clear 
         assert.ok(prompt.y + prompt.height <= action.y);
         assert.equal(await page.locator('.image-history').isVisible(), true);
     }
+});
+
+test('lets users resize the Image Studio sidebar on desktop and hide the handle on mobile', async (t) => {
+    assert.match(imageView, /class="image-workspace-resizer"/);
+
+    const page = await pageFor(t, 1440);
+    await page.setContent(
+        '<style>' +
+            base +
+            image +
+            presentation +
+            workspace +
+            'body{margin:0;}' +
+            '</style>' +
+            '<body class="lsts-ai-ui lsts-ai-image"><div class="image-workspace">' +
+            '<aside class="image-sidebar">Image history</aside>' +
+            '<div class="image-workspace-resizer" role="separator" aria-valuenow="256" tabindex="0"></div>' +
+            '<main class="image-main"><section class="image-results" id="image-results"></section>' +
+            '<form id="image-generation-form"><textarea id="image-prompt"></textarea>' +
+            '<button id="image-generate-submit" type="submit">Generate</button></form></main></div>' +
+            '<script>' + imageScript + '</script></body>',
+    );
+
+    const sidebar = page.locator('.image-sidebar');
+    const resizer = page.locator('.image-workspace-resizer');
+    const initialWidth = (await sidebar.boundingBox()).width;
+    const handleBox = await resizer.boundingBox();
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(380, handleBox.y + 30, { steps: 5 });
+    await page.mouse.up();
+
+    assert.ok((await sidebar.boundingBox()).width > initialWidth + 80);
+    assert.equal(await resizer.getAttribute('aria-valuenow'), '380');
+
+    await resizer.focus();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await resizer.getAttribute('aria-valuenow'), '364');
+
+    await page.setViewportSize({ width: 390, height: 740 });
+    assert.equal(await resizer.isVisible(), false);
+    assert.ok((await sidebar.boundingBox()).width > 350);
 });
 
 test('uses two editor columns on desktop, stacks them on mobile and keeps Save visible', async (t) => {

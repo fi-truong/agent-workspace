@@ -81,7 +81,8 @@
     }
 
     .lsts-ai-image .image-sidebar {
-        width: 256px;
+        width: var(--workspace-sidebar-width, 256px);
+        flex: 0 0 var(--workspace-sidebar-width, 256px);
     }
 }
 
