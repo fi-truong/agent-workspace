@@ -104,6 +104,7 @@ Mọi conversation, attachment, artifact và email draft thuộc về user tạo
 
 - Khi có tệp HTML của Gallery ngày 10/12/2026 trong kho riêng trên máy chủ, trang Sharing & Showcase hiển thị liên kết ngay dưới phần giới thiệu. Trang Gallery dùng cùng điều kiện đăng nhập và chấp nhận AI Policy.
 - Trong bản HTML Gallery đã rà soát, mỗi tài khoản có thể thả tim tối đa 3 trong 12 Agent, mỗi Agent một tim. Bấm lại để bỏ chọn. Lựa chọn được lưu theo tài khoản và mã trạm, không hiện tổng phiếu của người khác trên Gallery.
+- Trong Admin → Showcase, Gallery Voting Results hiển thị tổng số tim đang có, số tài khoản còn ít nhất một phiếu và số tim của từng Agent, kể cả Agent có 0 tim. Chỉ admin xem được bảng tổng hợp.
 - Trang Support và trang chủ không hiển thị liên kết tới gói tài liệu tập huấn workshop. Bộ 16 Agent mẫu dạng ZIP vẫn có thể tải qua route tải trực tiếp.
 - Gói tài liệu giả lập đi kèm mã nguồn trong `resources/training`, không đặt trong thư mục public. Route tải áp dụng cùng yêu cầu đăng nhập và chấp nhận AI Policy như trang Support; không giới thiệu liên kết trên trang chủ. Không cần migration hoặc cấu hình môi trường riêng.
 

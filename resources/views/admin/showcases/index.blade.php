@@ -3,6 +3,10 @@
 @section('page-title', 'Showcase')
 @section('page-desc', 'Manage showcase posts')
 
+@section('topbar-actions')
+<a href="{{ route('admin.showcases.gallery-voting-results') }}" class="btn-secondary">Gallery Voting Results</a>
+@endsection
+
 @section('content')
 @include('admin.partials.filters', [
     'searchPlaceholder' => 'Search showcases...',

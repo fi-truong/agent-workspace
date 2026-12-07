@@ -6,9 +6,26 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
 use App\Models\ShowcasePost;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class ShowcaseController extends Controller
 {
+    private const GALLERY_AGENTS = [
+        1 => 'Trợ lý rà soát chi phí',
+        2 => 'CD – Trợ lý rà soát hóa đơn đầu vào',
+        3 => 'GD AI Assistant – Trợ lý AI hỗ trợ quản lý và điều hành công tác Cơ sở vật chất',
+        4 => 'Trợ lý định hình ca tham vấn học đường LSTS WbC',
+        5 => 'Trợ lý soạn thông báo cuộc thi',
+        6 => 'PD – Trợ lý nhân viên thư viện',
+        7 => 'Trợ lý thư viện thông minh',
+        8 => 'Trợ lý giáo dục hành vi học sinh',
+        9 => 'Chương trình ACES',
+        10 => 'AM – Trợ lý tra cứu quy định hội họp',
+        11 => 'HIHI – Trợ lý hỗ trợ nội bộ dành cho Giáo viên và Nhân viên',
+        12 => 'Trợ lý dinh dưỡng học đường',
+    ];
+
     public function index(Request $request)
     {
         $query = ShowcasePost::with('tags', 'author');
@@ -37,6 +54,28 @@ class ShowcaseController extends Controller
         $statuses = ['pending' => 'Pending review', 'draft' => 'Draft', 'published' => 'Published', 'rejected' => 'Rejected'];
 
         return view('admin.showcases.index', compact('showcases', 'statuses'));
+    }
+
+    public function galleryVotingResults(): View
+    {
+        $votes = DB::table('showcase_gallery_votes');
+        $counts = (clone $votes)->selectRaw('agent_number, COUNT(*) AS heart_count')
+            ->selectSub((clone $votes)->selectRaw('COUNT(DISTINCT user_id)'), 'participant_count')
+            ->groupBy('agent_number')->get()->keyBy('agent_number');
+
+        $results = collect(self::GALLERY_AGENTS)
+            ->map(fn (string $name, int $number): array => [
+                'number' => $number,
+                'name' => $name,
+                'hearts' => (int) ($counts->get($number)->heart_count ?? 0),
+            ])
+            ->sortBy([['hearts', 'desc'], ['number', 'asc']])->values();
+
+        return view('admin.showcases.gallery-voting-results', [
+            'results' => $results,
+            'totalHearts' => $results->sum('hearts'),
+            'participants' => (int) ($counts->first()->participant_count ?? 0),
+        ]);
     }
 
     public function create()

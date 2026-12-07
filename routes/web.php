@@ -150,6 +150,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'ai.policy', 'admin'
     Route::resource('templates', TemplateController::class)->except('show');
 
     // Showcases
+    Route::get('showcases/gallery-voting-results', [ShowcaseController::class, 'galleryVotingResults'])
+        ->name('showcases.gallery-voting-results');
     Route::resource('showcases', ShowcaseController::class)->except('show');
 
     // FAQs

@@ -73,3 +73,35 @@ test('gallery voting requires sign-in and AI policy acceptance', function () {
     $this->get($votes)->assertRedirect(route('ai-plus.policy-acceptance.show'));
     $this->put($votes, $payload)->assertRedirect(route('ai-plus.policy-acceptance.show'));
 });
+
+test('only administrators can view the aggregate results for all gallery stations', function () {
+    $resultsUrl = route('admin.showcases.gallery-voting-results');
+    $votesUrl = route('ai-plus.sharing-showcase.gallery.votes');
+    $this->get($resultsUrl)->assertRedirect(route('login.local.form'));
+
+    $first = User::factory()->create();
+    $second = User::factory()->create();
+    $this->actingAs($first)->get($resultsUrl)->assertForbidden();
+    foreach ([1, 12] as $agent) {
+        $this->putJson($votesUrl, ['agent_number' => $agent, 'selected' => true])->assertOk();
+    }
+    $this->actingAs($second)
+        ->putJson($votesUrl, ['agent_number' => 12, 'selected' => true])->assertOk();
+
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)->get(route('admin.showcases.index'))->assertOk()->assertSee($resultsUrl, false);
+    $this->get($resultsUrl)->assertOk()
+        ->assertViewHas('totalHearts', 3)
+        ->assertViewHas('participants', 2)
+        ->assertViewHas('results', fn ($results) => $results->count() === 12
+            && $results->pluck('number')->all() === [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            && $results->pluck('hearts')->all() === [2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        ->assertDontSee($first->name)
+        ->assertDontSee($second->name);
+
+    $this->actingAs($second)
+        ->putJson($votesUrl, ['agent_number' => 12, 'selected' => false])->assertOk();
+    $this->actingAs($admin)->get($resultsUrl)->assertOk()
+        ->assertViewHas('totalHearts', 2)
+        ->assertViewHas('participants', 1);
+});
