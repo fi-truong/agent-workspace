@@ -11,6 +11,11 @@
   <div class="wrap">
     <h1>Sharing & Showcase</h1>
     <p>Browse agents and AI projects built by colleagues across LSTS. Leave a comment, ask how it works, or get inspired for your own.</p>
+    @if($galleryAvailable)
+      <div class="showcase-gallery-link">
+        <a class="view-btn" href="{{ route('ai-plus.sharing-showcase.gallery') }}">Explore the AI+ Agent Showcase (10 December) <span aria-hidden="true">→</span></a>
+      </div>
+    @endif
     <div class="header-stats">
       <div class="header-stat"><strong>{{ $totalAgents }}</strong> agents shared</div>
       <div class="header-stat"><strong>{{ $totalDepartments }}</strong> departments</div>

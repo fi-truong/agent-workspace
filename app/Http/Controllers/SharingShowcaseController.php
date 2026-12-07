@@ -12,9 +12,13 @@ use App\Support\AgentCategories;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SharingShowcaseController extends Controller
 {
+    private const GALLERY_FILE = 'showcase/agent-showcase-2026-12-10.html';
+
     public function index(Request $request)
     {
         $query = ShowcasePost::with(['author', 'tags', 'sourceAgent:id,category_group,category'])
@@ -104,9 +108,23 @@ class SharingShowcaseController extends Controller
             'selectedCategory' => $category,
             'view' => $view,
             'viewingAs' => 'Teacher / Staff',
+            'galleryAvailable' => Storage::disk('local')->fileExists(self::GALLERY_FILE),
             'totalAgents' => ShowcasePost::where('status', 'published')->visibleTo($request->user())->count(),
             'totalDepartments' => count($departments),
             'totalComments' => ShowcaseComment::whereIn('showcase_post_id', ShowcasePost::query()->where('status', 'published')->visibleTo($request->user())->select('id'))->count(),
+        ]);
+    }
+
+    public function gallery(): BinaryFileResponse
+    {
+        $disk = Storage::disk('local');
+        abort_unless($disk->fileExists(self::GALLERY_FILE), 404);
+
+        return response()->file($disk->path(self::GALLERY_FILE), [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Content-Security-Policy' => "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; frame-ancestors 'none'",
+            'Referrer-Policy' => 'no-referrer',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

@@ -79,6 +79,10 @@
     line-height: 1.6;
 }
 
+.lsts-section-content .showcase-gallery-link {
+    margin-block: 12px;
+}
+
 .lsts-section-content > main.content {
     padding-block: 8px 88px;
 }

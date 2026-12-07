@@ -102,6 +102,7 @@ All conversations, attachments, artifacts and email drafts belong to the creatin
 
 ### 4.8 Workshop materials
 
+- When the 10 December 2026 Gallery HTML is available in private server storage, Sharing & Showcase displays its link just below the introduction. The Gallery uses the same sign-in and AI Policy acceptance requirements.
 - Support and the homepage do not display a link to the workshop training package. The sixteen-agent sample ZIP remains available through its direct download route.
 - The simulated training package ships with the source in `resources/training`, outside the public directory. Its download route uses the same sign-in and AI Policy acceptance requirements as Support; the homepage does not advertise the package link. No migration or separate environment setting is required.
 

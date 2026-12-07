@@ -102,6 +102,7 @@ Mọi conversation, attachment, artifact và email draft thuộc về user tạo
 
 ### 4.8 Tài liệu tập huấn
 
+- Khi có tệp HTML của Gallery ngày 10/12/2026 trong kho riêng trên máy chủ, trang Sharing & Showcase hiển thị liên kết ngay dưới phần giới thiệu. Trang Gallery dùng cùng điều kiện đăng nhập và chấp nhận AI Policy.
 - Trang Support và trang chủ không hiển thị liên kết tới gói tài liệu tập huấn workshop. Bộ 16 Agent mẫu dạng ZIP vẫn có thể tải qua route tải trực tiếp.
 - Gói tài liệu giả lập đi kèm mã nguồn trong `resources/training`, không đặt trong thư mục public. Route tải áp dụng cùng yêu cầu đăng nhập và chấp nhận AI Policy như trang Support; không giới thiệu liên kết trên trang chủ. Không cần migration hoặc cấu hình môi trường riêng.
 
