@@ -6,18 +6,29 @@ use App\Models\ShowcaseComment;
 use App\Models\ShowcasePost;
 use App\Models\ShowcaseUse;
 use App\Models\ShowcaseView;
+use App\Models\User;
 use App\Services\KnowledgeService;
 use App\Services\PiiFilterService;
 use App\Support\AgentCategories;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SharingShowcaseController extends Controller
 {
     private const GALLERY_FILE = 'showcase/agent-showcase-2026-12-10.html';
+
+    private const GALLERY_FILE_HASH = 'b46401976055255fe5e9352681b1b15dfe66ccb35dfc09bb0a6cba6dd9f7747c';
+
+    private const GALLERY_AGENT_COUNT = 12;
+
+    private const GALLERY_VOTE_LIMIT = 3;
 
     public function index(Request $request)
     {
@@ -115,14 +126,89 @@ class SharingShowcaseController extends Controller
         ]);
     }
 
-    public function gallery(): BinaryFileResponse
+    public function gallery(): BinaryFileResponse|Response
     {
         $disk = Storage::disk('local');
-        abort_unless($disk->fileExists(self::GALLERY_FILE), 404);
+        $document = $disk->get(self::GALLERY_FILE);
+        abort_unless(is_string($document), 404);
+
+        // Only the reviewed event file may run with access to the signed-in session.
+        if (hash('sha256', $document) === self::GALLERY_FILE_HASH) {
+            return $this->votingGallery($document);
+        }
 
         return response()->file($disk->path(self::GALLERY_FILE), [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Security-Policy' => "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; frame-ancestors 'none'",
+            'Referrer-Policy' => 'no-referrer',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function galleryVotes(Request $request): JsonResponse
+    {
+        return response()->json(['selected' => $this->gallerySelections($request->user()->id)]);
+    }
+
+    public function setGalleryVote(Request $request): JsonResponse
+    {
+        $vote = $request->validate([
+            'agent_number' => ['required', 'integer', 'min:1', 'max:'.self::GALLERY_AGENT_COUNT],
+            'selected' => ['required', 'boolean'],
+        ]);
+        $userId = $request->user()->id;
+        $agent = (int) $vote['agent_number'];
+        $selected = $request->boolean('selected');
+
+        return DB::transaction(function () use ($userId, $agent, $selected): JsonResponse {
+            // Lock even when this account has no votes yet.
+            User::query()->whereKey($userId)->lockForUpdate()->firstOrFail(['id']);
+            $choices = $this->gallerySelections($userId);
+            $vote = DB::table('showcase_gallery_votes')->where('user_id', $userId)->where('agent_number', $agent);
+
+            if ($selected && ! in_array($agent, $choices, true)) {
+                if (count($choices) >= self::GALLERY_VOTE_LIMIT) {
+                    return response()->json(['selected' => $choices, 'code' => 'vote_limit'], 409);
+                }
+                DB::table('showcase_gallery_votes')->insert(['user_id' => $userId, 'agent_number' => $agent]);
+            } elseif (! $selected) {
+                $vote->delete();
+            }
+
+            return response()->json(['selected' => $this->gallerySelections($userId)]);
+        }, attempts: 3);
+    }
+
+    /** @return list<int> */
+    private function gallerySelections(int $userId): array
+    {
+        $choices = DB::table('showcase_gallery_votes')->where('user_id', $userId)->orderBy('agent_number')
+            ->pluck('agent_number')->map(static fn ($agent): int => (int) $agent);
+
+        return array_values($choices->all());
+    }
+
+    private function votingGallery(string $document): Response
+    {
+        $nonce = Str::random(32);
+        $document = str_replace(
+            [
+                '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>',
+                '<script>',
+                '</head>',
+            ],
+            [
+                '',
+                '<script nonce="'.$nonce.'">',
+                view('ai-plus.sharing-showcase.gallery-voting', ['nonce' => $nonce])->render().'</head>',
+            ],
+            $document,
+        );
+
+        return response($document, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Content-Security-Policy' => "sandbox allow-scripts allow-same-origin; default-src 'none'; script-src 'nonce-{$nonce}'; connect-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
             'X-Content-Type-Options' => 'nosniff',
         ]);

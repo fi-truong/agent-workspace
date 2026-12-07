@@ -112,6 +112,8 @@ Route::prefix('ai-plus')->name('ai-plus.')->middleware(['auth', 'ai.policy'])->g
     Route::post('/agent-templates/{template}/use', [AgentTemplateController::class, 'useTemplate'])->name('agent-templates.use');
     Route::get('/sharing-showcase', [SharingShowcaseController::class, 'index'])->name('sharing-showcase.index');
     Route::get('/sharing-showcase/agent-showcase-2026-12-10', [SharingShowcaseController::class, 'gallery'])->name('sharing-showcase.gallery');
+    Route::get('/sharing-showcase/agent-showcase-2026-12-10/votes', [SharingShowcaseController::class, 'galleryVotes'])->name('sharing-showcase.gallery.votes');
+    Route::put('/sharing-showcase/agent-showcase-2026-12-10/votes', [SharingShowcaseController::class, 'setGalleryVote'])->name('sharing-showcase.gallery.votes.update');
     Route::get('/sharing-showcase/{showcase}', [SharingShowcaseController::class, 'show'])->name('sharing-showcase.show');
     Route::post('/sharing-showcase/{showcase}/comments', [SharingShowcaseController::class, 'storeComment'])
         ->middleware('throttle:30,1')

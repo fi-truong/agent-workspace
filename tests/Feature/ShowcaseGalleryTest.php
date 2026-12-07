@@ -37,3 +37,39 @@ test('the gallery follows the showcase sign-in and AI policy requirements', func
         ->get($gallery)
         ->assertRedirect(route('ai-plus.policy-acceptance.show'));
 });
+
+test('gallery votes are private, unique, limited to three and replaceable', function () {
+    $user = User::factory()->create();
+    $votes = route('ai-plus.sharing-showcase.gallery.votes');
+    $this->actingAs($user);
+
+    $this->getJson($votes)->assertExactJson(['selected' => []]);
+    foreach ([1, 1, 2, 12] as $agent) {
+        $this->putJson($votes, ['agent_number' => $agent, 'selected' => true])->assertOk();
+    }
+    $this->getJson($votes)->assertExactJson(['selected' => [1, 2, 12]]);
+    $this->putJson($votes, ['agent_number' => 2, 'selected' => true])->assertOk();
+    $this->putJson($votes, ['agent_number' => 3, 'selected' => true])
+        ->assertConflict()->assertExactJson(['selected' => [1, 2, 12], 'code' => 'vote_limit']);
+    $this->putJson($votes, ['agent_number' => 13, 'selected' => true])
+        ->assertUnprocessable()->assertJsonValidationErrors('agent_number');
+    $this->putJson($votes, ['agent_number' => 1, 'selected' => false])
+        ->assertOk()->assertExactJson(['selected' => [2, 12]]);
+    $this->putJson($votes, ['agent_number' => 3, 'selected' => true])
+        ->assertOk()->assertExactJson(['selected' => [2, 3, 12]]);
+
+    $this->actingAs(User::factory()->create())->getJson($votes)->assertExactJson(['selected' => []]);
+    $this->putJson($votes, ['agent_number' => 2, 'selected' => true])->assertOk();
+    $this->actingAs($user)->getJson($votes)->assertExactJson(['selected' => [2, 3, 12]]);
+});
+
+test('gallery voting requires sign-in and AI policy acceptance', function () {
+    $votes = route('ai-plus.sharing-showcase.gallery.votes');
+    $payload = ['agent_number' => 1, 'selected' => true];
+
+    $this->getJson($votes)->assertUnauthorized();
+    $this->putJson($votes, $payload)->assertUnauthorized();
+    $this->actingAs(User::factory()->withoutAiPolicyAcceptance()->create());
+    $this->get($votes)->assertRedirect(route('ai-plus.policy-acceptance.show'));
+    $this->put($votes, $payload)->assertRedirect(route('ai-plus.policy-acceptance.show'));
+});

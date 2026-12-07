@@ -1,0 +1,110 @@
+#vote {
+    display: none;
+}
+
+#gallery-voting {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    padding: 14px 18px;
+    margin-block: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--bg);
+}
+
+.gallery-vote-bar h3 {
+    font-size: 16px;
+    text-wrap: initial;
+}
+
+.gallery-vote-bar p {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--mute);
+}
+
+.gallery-vote-count {
+    border-radius: 999px;
+    padding: 4px 10px;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.gallery-vote-retry {
+    margin-top: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    text-decoration: underline;
+    font: inherit;
+    cursor: pointer;
+}
+
+.gallery-heart {
+    display: grid;
+    flex: 0 0 44px;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    color: var(--mute);
+    background: var(--bg);
+    cursor: pointer;
+}
+
+.gallery-heart svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+}
+
+.gallery-heart[aria-pressed='true'] {
+    border-color: currentColor;
+    color: light-dark(#a2224b, #ff9fb7);
+}
+
+.gallery-heart[aria-pressed='true'] svg {
+    fill: currentColor;
+}
+
+.gallery-heart[aria-disabled='true'][aria-pressed='false'] {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.gallery-heart:hover:not([aria-disabled='true']) {
+    border-color: currentColor;
+    color: light-dark(#a2224b, #ff9fb7);
+}
+
+.gallery-heart:focus-visible,
+.gallery-vote-retry:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 3px;
+}
+
+@media (max-width: 420px) {
+    #agents .card .ch {
+        gap: 10px;
+    }
+
+    #agents .card .num {
+        width: 42px;
+        height: 42px;
+        font-size: 15px;
+    }
+}
