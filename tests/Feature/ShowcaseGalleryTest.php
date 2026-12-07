@@ -38,6 +38,19 @@ test('the gallery follows the showcase sign-in and AI policy requirements', func
         ->assertRedirect(route('ai-plus.policy-acceptance.show'));
 });
 
+test('gallery navigation links to AI+ and escapes the signed-in display name', function () {
+    $response = $this->blade(
+        "@include('ai-plus.sharing-showcase.gallery-navigation', ['accountName' => \$accountName])",
+        ['accountName' => 'Gallery <Guest>'],
+    );
+
+    $response->assertSee('href="'.route('ai-plus.index', absolute: false).'"', false)
+        ->assertSee('Back to LSTS AI+')
+        ->assertSee('Signed in as')
+        ->assertSee('Gallery &lt;Guest&gt;', false)
+        ->assertDontSee('Gallery <Guest>', false);
+});
+
 test('gallery votes are private, unique, limited to three and replaceable', function () {
     $user = User::factory()->create();
     $votes = route('ai-plus.sharing-showcase.gallery.votes');
