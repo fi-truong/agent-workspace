@@ -126,7 +126,7 @@ class SharingShowcaseController extends Controller
         ]);
     }
 
-    public function gallery(): BinaryFileResponse|Response
+    public function gallery(Request $request): BinaryFileResponse|Response
     {
         $disk = Storage::disk('local');
         $document = $disk->get(self::GALLERY_FILE);
@@ -134,7 +134,7 @@ class SharingShowcaseController extends Controller
 
         // Only the reviewed event file may run with access to the signed-in session.
         if (hash('sha256', $document) === self::GALLERY_FILE_HASH) {
-            return $this->votingGallery($document);
+            return $this->votingGallery($document, $request->user()->name);
         }
 
         return response()->file($disk->path(self::GALLERY_FILE), [
@@ -188,7 +188,7 @@ class SharingShowcaseController extends Controller
         return array_values($choices->all());
     }
 
-    private function votingGallery(string $document): Response
+    private function votingGallery(string $document, string $accountName): Response
     {
         $nonce = Str::random(32);
         $document = str_replace(
@@ -196,11 +196,13 @@ class SharingShowcaseController extends Controller
                 '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>',
                 '<script>',
                 '</head>',
+                '<div class="brand"><i></i>LSTS AI+</div>',
             ],
             [
                 '',
                 '<script nonce="'.$nonce.'">',
                 view('ai-plus.sharing-showcase.gallery-voting', ['nonce' => $nonce])->render().'</head>',
+                view('ai-plus.sharing-showcase.gallery-navigation', ['accountName' => $accountName])->render(),
             ],
             $document,
         );

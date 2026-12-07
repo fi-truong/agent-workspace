@@ -2,6 +2,41 @@
     display: none;
 }
 
+.nav .gallery-home {
+    gap: 8px;
+    font-weight: 800;
+    font-size: 14px;
+}
+
+.nav .gallery-home:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 3px;
+}
+
+.gallery-account {
+    order: 1;
+    max-width: 18rem;
+    color: var(--mute);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.gallery-account strong {
+    margin-inline-start: 4px;
+    color: var(--ink);
+}
+
+@media (max-width: 600px) {
+    html:has(.gallery-home) {
+        scroll-padding-top: 110px;
+    }
+
+    .gallery-account {
+        flex-basis: 100%;
+        max-width: none;
+    }
+}
+
 #gallery-voting {
     display: flex;
     align-items: flex-start;
