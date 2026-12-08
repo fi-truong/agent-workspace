@@ -5,6 +5,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpWord\IOFactory;
+use PhpOffice\PhpWord\PhpWord;
 
 uses(RefreshDatabase::class)->group('agent', 'feature');
 
@@ -84,6 +86,54 @@ it('accepts an HTML file as Agent Knowledge', function () {
     expect(Agent::first()->knowledge_files[0]['original_name'])->toBe('saved-page.html');
 });
 
+it('accepts a valid DOCX Knowledge file when PHP identifies its MIME as ZIP', function () {
+    $path = tempnam(sys_get_temp_dir(), 'ai-plus-docx-');
+    $word = new PhpWord;
+    $word->addSection()->addText('Sample Knowledge document');
+    IOFactory::createWriter($word, 'Word2007')->save($path);
+
+    $contents = file_get_contents($path);
+    unlink($path);
+    expect($contents)->not->toBeFalse();
+
+    $file = UploadedFile::fake()->createWithContent('school-guide.docx', $contents)->mimeType('application/zip');
+    expect($file->guessExtension())->toBe('zip');
+
+    $this->post('/ai-plus/agent-workspace/agents', [
+        'category_group' => 'teaching',
+        'category' => 'lesson_planning',
+        'title' => 'DOCX Knowledge Agent',
+        'knowledge' => [$file],
+    ], ['Accept' => 'application/json'])
+        ->assertStatus(201);
+
+    expect(Agent::firstOrFail()->knowledge_files[0]['original_name'])->toBe('school-guide.docx');
+});
+
+it('rejects a DOCX extension when the ZIP does not contain a DOCX package', function () {
+    $path = tempnam(sys_get_temp_dir(), 'ai-plus-invalid-docx-');
+    $archive = new ZipArchive;
+    expect($archive->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE))->toBeTrue();
+    $archive->addFromString('readme.txt', 'Not a Word document');
+    $archive->close();
+
+    $contents = file_get_contents($path);
+    unlink($path);
+    expect($contents)->not->toBeFalse();
+
+    $file = UploadedFile::fake()->createWithContent('not-a-document.docx', $contents)->mimeType('application/zip');
+
+    $this->post('/ai-plus/agent-workspace/agents', [
+        'category_group' => 'teaching',
+        'category' => 'lesson_planning',
+        'title' => 'Invalid DOCX Agent',
+        'knowledge' => [$file],
+    ], ['Accept' => 'application/json'])
+        ->assertStatus(422);
+
+    expect($this->user->agents()->count())->toBe(0);
+});
+
 it('does not render application-defined Agent Knowledge file limits', function () {
     $this->get('/ai-plus/agent-workspace/agents')
         ->assertOk()
@@ -91,6 +141,12 @@ it('does not render application-defined Agent Knowledge file limits', function (
         ->assertSee('The server may enforce its own upload limits.')
         ->assertDontSee('maxKnowledgeFiles')
         ->assertDontSee('Up to 10 files per Agent');
+});
+
+it('shows every supported Knowledge extension in the file picker', function () {
+    $this->get('/ai-plus/agent-workspace/agents')
+        ->assertOk()
+        ->assertSee('accept=".txt,.csv,.html,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp"', false);
 });
 
 it('accepts Agent Knowledge files larger than the previous client-side five MB limit', function () {

@@ -59,7 +59,7 @@
         <div class="form-group">
           <label for="knowledge">Knowledge</label>
           <div class="knowledge-dropzone" id="knowledge-dropzone">
-            <input type="file" id="knowledge" name="knowledge[]" multiple accept=".html,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp" hidden>
+            <input type="file" id="knowledge" name="knowledge[]" multiple accept=".txt,.csv,.html,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp" hidden>
             <div class="knowledge-dropzone-inner">
               <div class="knowledge-dropzone-title">Drag & drop files here</div>
               <div class="knowledge-dropzone-sub">or click to select</div>

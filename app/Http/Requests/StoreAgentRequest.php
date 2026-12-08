@@ -49,7 +49,6 @@ class StoreAgentRequest extends FormRequest
         return [
             'avatar.max' => 'Agent avatar must be 2 MB or smaller.',
             'avatar.mimes' => 'Agent avatar must be a JPG, PNG, or WebP image.',
-            'knowledge.*.mimes' => 'Chỉ chấp nhận file: '.implode(', ', KnowledgeService::ALLOWED_EXTENSIONS),
         ];
     }
 }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Agent;
 use App\Models\KnowledgeChunk;
 use App\Services\Guardrail\RegexPiiFilter;
+use Closure;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -20,6 +21,7 @@ use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use Symfony\Component\Process\Process;
 use Throwable;
+use ZipArchive;
 
 class KnowledgeService
 {
@@ -1226,7 +1228,7 @@ class KnowledgeService
      */
     private function extractDocxPackageText(string $path): string
     {
-        $archive = new \ZipArchive;
+        $archive = new ZipArchive;
 
         if ($archive->open($path) !== true) {
             return '';
@@ -1271,7 +1273,7 @@ class KnowledgeService
             return '';
         }
 
-        $archive = new \ZipArchive;
+        $archive = new ZipArchive;
         if ($archive->open($path) !== true) {
             return '';
         }
@@ -1314,7 +1316,7 @@ class KnowledgeService
      */
     private function extractEmbeddedOfficeImagesText(string $path, string $mediaPrefix, string $source): string
     {
-        $archive = new \ZipArchive;
+        $archive = new ZipArchive;
         if ($archive->open($path) !== true) {
             return '';
         }
@@ -1484,8 +1486,69 @@ class KnowledgeService
             'knowledge' => 'nullable|array',
             'knowledge.*' => [
                 'file',
-                'mimes:'.implode(',', self::ALLOWED_EXTENSIONS),
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value instanceof UploadedFile && self::isSupportedKnowledgeUpload($value)) {
+                        return;
+                    }
+
+                    $fail('Chỉ chấp nhận file: '.implode(', ', self::ALLOWED_EXTENSIONS));
+                },
             ],
         ];
+    }
+
+    private static function isSupportedKnowledgeUpload(UploadedFile $file): bool
+    {
+        if (! $file->isValid()) {
+            return false;
+        }
+
+        $extension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+            return false;
+        }
+
+        if (in_array($file->guessExtension(), self::ALLOWED_EXTENSIONS, true)) {
+            return true;
+        }
+
+        return self::isOpenXmlArchive($file, $extension);
+    }
+
+    private static function isOpenXmlArchive(UploadedFile $file, string $extension): bool
+    {
+        if (! class_exists(ZipArchive::class)) {
+            return false;
+        }
+
+        $package = match ($extension) {
+            'docx' => ['word/document.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'],
+            'xlsx' => ['xl/workbook.xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'],
+            'pptx' => ['ppt/presentation.xml', 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml'],
+            default => null,
+        };
+
+        if ($package === null) {
+            return false;
+        }
+
+        [$mainPart, $mainContentType] = $package;
+
+        $archive = new ZipArchive;
+        if ($archive->open($file->getPathname()) !== true) {
+            return false;
+        }
+
+        try {
+            if ($archive->locateName($mainPart) === false) {
+                return false;
+            }
+
+            $contentTypes = $archive->getFromName('[Content_Types].xml');
+
+            return is_string($contentTypes) && str_contains($contentTypes, $mainContentType);
+        } finally {
+            $archive->close();
+        }
     }
 }
