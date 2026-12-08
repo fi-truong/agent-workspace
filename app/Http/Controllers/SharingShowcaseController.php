@@ -22,9 +22,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SharingShowcaseController extends Controller
 {
-    private const GALLERY_FILE = 'showcase/agent-showcase-2026-12-10.html';
+    private const GALLERY_FILE = 'showcase/agent-showcase-2026-12-16.html';
 
-    private const GALLERY_FILE_HASH = 'b46401976055255fe5e9352681b1b15dfe66ccb35dfc09bb0a6cba6dd9f7747c';
+    private const GALLERY_FILE_HASH = 'f092da7ded5acf94630a51164572a59fe7b9e528e7c2bb001bf58da709207ec7';
 
     private const GALLERY_AGENT_COUNT = 12;
 

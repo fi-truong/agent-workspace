@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('page-title', 'Gallery Voting Results')
-@section('page-desc', 'AI+ Agent Showcase, 10 December 2026')
+@section('page-desc', 'AI+ Agent Showcase, 16 December 2026')
 
 @section('topbar-actions')
 <a href="{{ route('admin.showcases.index') }}" class="btn-secondary">Back to Showcase</a>

@@ -9,7 +9,7 @@ test('the gallery link appears below the showcase introduction when the file is 
     $this->actingAs(User::factory()->create());
     $index = route('ai-plus.sharing-showcase.index');
     $gallery = route('ai-plus.sharing-showcase.gallery');
-    $file = 'showcase/agent-showcase-2026-12-10.html';
+    $file = 'showcase/agent-showcase-2026-12-16.html';
 
     $this->get($index)->assertOk()->assertDontSee($gallery, false);
     $this->get($gallery)->assertNotFound();
@@ -17,7 +17,7 @@ test('the gallery link appears below the showcase introduction when the file is 
     $disk->put($file, '<html><title>Sample Gallery</title></html>');
     $this->get($index)
         ->assertOk()
-        ->assertSeeInOrder(['Browse agents and AI projects', $gallery, 'agents shared'], false);
+        ->assertSeeInOrder(['Browse agents and AI projects', $gallery, 'Explore the AI+ Agent Showcase (16 December)', 'agents shared'], false);
 
     $response = $this->get($gallery)
         ->assertOk()
@@ -29,7 +29,7 @@ test('the gallery link appears below the showcase introduction when the file is 
 });
 
 test('the gallery follows the showcase sign-in and AI policy requirements', function () {
-    Storage::fake('local')->put('showcase/agent-showcase-2026-12-10.html', '<html></html>');
+    Storage::fake('local')->put('showcase/agent-showcase-2026-12-16.html', '<html></html>');
     $gallery = route('ai-plus.sharing-showcase.gallery');
 
     $this->get($gallery)->assertRedirect(route('login.local.form'));
