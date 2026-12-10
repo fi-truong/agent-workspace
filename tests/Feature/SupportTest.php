@@ -244,6 +244,54 @@ test('users can view only their own support request history and replies', functi
     $this->get(route('ai-plus.support.requests.show', $otherTicket))->assertForbidden();
 });
 
+test('support conversations show the original request and replies in chronological order for users and admins', function () {
+    $requester = User::factory()->create();
+    $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+    $ticket = SupportTicket::create([
+        'user_id' => $requester->id,
+        'name' => $requester->name,
+        'email' => $requester->email,
+        'type' => 'Question / How-To',
+        'priority' => 'medium',
+        'subject' => 'Chronological conversation',
+        'details' => 'Original request details',
+        'status' => 'in_progress',
+    ]);
+
+    SupportTicketReply::forceCreate([
+        'support_ticket_id' => $ticket->id,
+        'author_id' => $admin->id,
+        'body' => 'Later support reply',
+        'created_at' => now()->addMinutes(2),
+        'updated_at' => now()->addMinutes(2),
+    ]);
+    SupportTicketReply::forceCreate([
+        'support_ticket_id' => $ticket->id,
+        'author_id' => $requester->id,
+        'body' => 'Earlier requester follow-up',
+        'created_at' => now()->addMinute(),
+        'updated_at' => now()->addMinute(),
+    ]);
+
+    $this->actingAs($requester)
+        ->get(route('ai-plus.support.requests.show', $ticket))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Original request details',
+            'Earlier requester follow-up',
+            'Later support reply',
+        ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.tickets.show', $ticket))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Original request details',
+            'Earlier requester follow-up',
+            'Later support reply',
+        ]);
+});
+
 test('support reply history survives deletion of the replying staff account', function () {
     $requester = User::factory()->create();
     $staff = User::factory()->create(['role' => 'staff']);

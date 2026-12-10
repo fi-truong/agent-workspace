@@ -32,7 +32,9 @@ class SupportTicket extends Model
     /** @return HasMany<SupportTicketReply, $this> */
     public function replies(): HasMany
     {
-        return $this->hasMany(SupportTicketReply::class)->latest();
+        return $this->hasMany(SupportTicketReply::class)
+            ->orderBy('created_at')
+            ->orderBy('id');
     }
 
     /** @return HasMany<SupportTicketAttachment, $this> */
