@@ -128,6 +128,210 @@
     font-weight: 750;
 }
 
+/* Anchor the decorations to their letters so they scale with the title. */
+.christmas-wordmark {
+    --christmas-snow: linear-gradient(155deg, #fff 42%, #e8f2ef);
+    --christmas-star-light: #f9d767;
+    --christmas-star-shade: #c4810b;
+    --christmas-leaf: #43762f;
+    --christmas-leaf-shade: #21491d;
+}
+
+.lsts-ai-home .hero .christmas-wordmark {
+    display: inline-flex;
+    gap: 0.21em;
+    font-weight: 800;
+    white-space: nowrap;
+    filter: drop-shadow(0 0.065em 0.10em color-mix(in srgb, currentColor 18%, transparent));
+}
+
+[data-theme='teal'] .christmas-wordmark {
+    --christmas-star-light: #ffe188;
+    --christmas-star-shade: #e2a72d;
+    --christmas-leaf: #7ba54a;
+    --christmas-leaf-shade: #3c6a2f;
+}
+
+[data-theme='orange'] .christmas-wordmark {
+    --christmas-star-light: #ffcf55;
+    --christmas-star-shade: #b86a06;
+    --christmas-leaf: #63772e;
+    --christmas-leaf-shade: #334c20;
+}
+
+[data-theme='burgundy'] .christmas-wordmark {
+    --christmas-star-light: #f2ce7e;
+    --christmas-star-shade: #ad761d;
+    --christmas-leaf: #577943;
+    --christmas-leaf-shade: #2e4f2c;
+}
+
+.christmas-wordmark .christmas-word {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.015em;
+}
+
+.christmas-wordmark .christmas-letter {
+    position: relative;
+}
+
+.christmas-wordmark .christmas-letter:not(.christmas-letter-a)::before,
+.christmas-wordmark .christmas-letter-plus::after {
+    position: absolute;
+    top: var(--snow-top, 0.105em);
+    left: var(--snow-left);
+    width: var(--snow-width);
+    height: var(--snow-height, 0.125em);
+    border-radius: 48% 45% 33% 35%;
+    background: var(--christmas-snow);
+    clip-path: polygon(0 0, 100% 0, 100% 73%, 88% 92%, 73% 63%, 58% 69%, 48% 100%, 33% 95%, 23% 71%, 8% 88%, 0 67%);
+    clip-path: shape(from 0 43%, curve to 48% 0 with 0 9% / 26% 0, curve to 100% 47% with 77% 0 / 100% 12%, curve to 74% 71% with 100% 90% / 87% 96%, curve to 48% 93% with 62% 50% / 55% 65%, curve to 21% 83% with 42% 119% / 28% 105%, curve to 0 43% with 3% 90% / 0 72%, close);
+    content: '';
+    pointer-events: none;
+}
+
+.christmas-wordmark .christmas-letter-l,
+.christmas-wordmark .christmas-letter-i {
+    --snow-left: 0.055em;
+    --snow-width: 0.20em;
+}
+
+.christmas-wordmark .christmas-letter-s {
+    --snow-top: 0.075em;
+    --snow-left: 0.135em;
+    --snow-width: 0.34em;
+    --snow-height: 0.115em;
+}
+
+.christmas-wordmark .christmas-letter-s::before {
+    transform: rotate(-8deg);
+}
+
+.christmas-wordmark .christmas-letter-t {
+    --snow-left: 0.035em;
+    --snow-width: 0.55em;
+    --snow-height: 0.105em;
+}
+
+.christmas-wordmark .christmas-letter-t::before {
+    border-radius: 15% 19% 28% 29%;
+}
+
+.christmas-wordmark .christmas-letter-i {
+    --snow-width: 0.19em;
+}
+
+.christmas-wordmark .christmas-letter-plus {
+    --snow-top: 0.245em;
+    --snow-left: 0.258em;
+    --snow-width: 0.173em;
+    --snow-height: 0.10em;
+}
+
+.christmas-wordmark .christmas-letter-plus::after {
+    --snow-top: 0.425em;
+    --snow-left: 0.064em;
+    --snow-width: 0.17em;
+}
+
+.christmas-wordmark :is(.christmas-hat, .christmas-star, .christmas-holly) {
+    position: absolute;
+    pointer-events: none;
+}
+
+.christmas-wordmark .christmas-hat {
+    z-index: 1;
+    top: -0.125em;
+    left: -0.085em;
+    width: 0.65em;
+    height: 0.53em;
+}
+
+.christmas-wordmark .christmas-hat::before {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--holiday-hat) 42%, color-mix(in srgb, var(--holiday-hat) 72%, #2c0b12) 76%);
+    clip-path: polygon(6% 78%, 10% 57%, 18% 30%, 29% 12%, 39% 5%, 50% 4%, 60% 8%, 72% 18%, 83% 33%, 90% 49%, 76% 45%, 65% 49%, 52% 61%, 38% 74%, 26% 88%, 13% 91%);
+    clip-path: shape(from 6% 78%, curve to 34% 9% with 10% 57% / 17% 21%, curve to 90% 49% with 52% -8% / 75% 12%, curve to 50% 64% with 75% 35% / 63% 50%, curve to 13% 91% with 30% 86% / 25% 92%, close);
+    content: '';
+}
+
+.christmas-wordmark .christmas-hat::after {
+    position: absolute;
+    top: 0.207em;
+    left: 0.224em;
+    width: 0.414em;
+    height: 0.14em;
+    border-radius: 62% 55% 33% 30% / 73% 75% 38% 37%;
+    background: var(--christmas-snow);
+    transform: rotate(-29deg);
+    content: '';
+}
+
+.christmas-wordmark .christmas-hat-pom {
+    position: absolute;
+    top: 0.355em;
+    left: 0.006em;
+    width: 0.145em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--christmas-snow);
+    box-shadow: 0 0 0 0.012em color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.christmas-wordmark .christmas-star {
+    top: -0.202em;
+    left: 50%;
+    width: 0.265em;
+    aspect-ratio: 1;
+    transform: translateX(-50%);
+    background: conic-gradient(from 18deg, var(--christmas-star-light), var(--christmas-star-shade) 35%, var(--christmas-star-light) 62%, var(--christmas-star-shade) 92%);
+    clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 94%, 50% 71%, 21% 94%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.christmas-wordmark .christmas-holly {
+    top: 0.34em;
+    right: -0.035em;
+    z-index: 1;
+    width: 0.45em;
+    height: 0.36em;
+}
+
+.christmas-wordmark .christmas-holly::before,
+.christmas-wordmark .christmas-holly::after {
+    position: absolute;
+    width: 0.27em;
+    height: 0.145em;
+    background: linear-gradient(174deg, var(--christmas-leaf) 48%, var(--christmas-leaf-shade) 53%);
+    clip-path: polygon(0 52%, 23% 32%, 20% 9%, 47% 22%, 62% 0, 75% 15%, 100% 13%, 90% 49%, 94% 69%, 68% 65%, 60% 96%, 38% 76%, 22% 92%);
+    content: '';
+}
+
+.christmas-wordmark .christmas-holly::before {
+    top: 0.104em;
+    left: 0.005em;
+    transform: rotate(195deg);
+}
+
+.christmas-wordmark .christmas-holly::after {
+    top: 0.055em;
+    right: 0;
+    transform: rotate(-36deg);
+}
+
+.christmas-wordmark .christmas-berries {
+    position: absolute;
+    top: 0.16em;
+    left: 0.2em;
+    z-index: 1;
+    width: 0.077em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 27%, #ff9a88, var(--holiday-hat) 40%, #800f1d 88%);
+    box-shadow: 0.073em 0.032em 0 -0.004em var(--holiday-hat), -0.025em 0.072em 0 -0.003em var(--holiday-hat);
+}
+
 .lsts-ai-home .hero .sub {
     color: var(--text-soft);
     margin: 12px 0 0;

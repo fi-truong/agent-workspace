@@ -7,7 +7,19 @@
   <header class="hero">
     <div class="wrap">
       <div class="hero-intro">
-        <h1 class="title">LSTS AI+</h1>
+        <h1 class="title christmas-wordmark" aria-label="LSTS AI+">
+          <span class="christmas-word" aria-hidden="true">
+            <span class="christmas-letter christmas-letter-l">L</span>
+            <span class="christmas-letter christmas-letter-s">S</span>
+            <span class="christmas-letter christmas-letter-t">T</span>
+            <span class="christmas-letter christmas-letter-s">S</span>
+          </span>
+          <span class="christmas-word" aria-hidden="true">
+            <span class="christmas-letter christmas-letter-a">A<span class="christmas-hat"><span class="christmas-hat-pom"></span></span></span>
+            <span class="christmas-letter christmas-letter-i">I<span class="christmas-star"></span></span>
+            <span class="christmas-letter christmas-letter-plus">+<span class="christmas-holly"><span class="christmas-berries"></span></span></span>
+          </span>
+        </h1>
         <p class="sub">AI tools for teaching and school operations</p>
       </div>
       <figure class="hero-quote">

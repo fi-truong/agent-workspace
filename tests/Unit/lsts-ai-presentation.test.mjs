@@ -238,7 +238,7 @@ test('keeps the homepage header height stable across quotes on desktop and mobil
     assert.equal(await page.locator('.hero a').count(), 0);
     assert.equal(
         await title.evaluate((heading) => getComputedStyle(heading).fontWeight),
-        '750',
+        '800',
     );
 
     for (const width of [1440, 1280, 1024, 800, 799, 390, 360, 320]) {
@@ -280,6 +280,90 @@ test('keeps the homepage header height stable across quotes on desktop and mobil
             await page.evaluate(() => document.documentElement.scrollWidth),
             width,
         );
+    }
+});
+
+test('keeps Christmas styling on the homepage wordmark and adapts it to each theme', async (t) => {
+    const page = await pageFor(t, 1024);
+    const [homepage, font] = await Promise.all([
+        read('resources/views/ai-plus/index.blade.php'),
+        readFile(
+            new URL('../../public/fonts/inter-var.woff2', import.meta.url),
+        ),
+    ]);
+    const hero = homepage.match(/<header class="hero">[\s\S]*?<\/header>/)?.[0];
+    assert.ok(hero);
+    const fontCss = typography.replace(
+        /url\([^)]+\)/,
+        `url(data:font/woff2;base64,${font.toString('base64')})`,
+    );
+
+    await page.setContent(`
+        <html data-theme="mint">
+            <head><style>${fontCss}${aiPlus}${presentation}</style></head>
+            <body class="lsts-ai-ui lsts-ai-home">${hero}</body>
+        </html>
+    `);
+    await page.evaluate(() => document.fonts.ready);
+
+    const title = page.getByRole('heading', { name: 'LSTS AI+' });
+    const hat = title.locator('.christmas-letter-a > .christmas-hat');
+    const star = title.locator('.christmas-letter-i > .christmas-star');
+    const holly = title.locator('.christmas-letter-plus > .christmas-holly');
+    assert.equal(await title.count(), 1);
+    assert.equal(await title.locator('.christmas-letter').count(), 7);
+    assert.equal(await hat.count(), 1);
+    assert.equal(await star.count(), 1);
+    assert.equal(await holly.count(), 1);
+
+    const palettes = [
+        ['mint', 'rgb(27, 46, 42)', 'rgb(196, 59, 48)', 'rgb(249, 215, 103)'],
+        [
+            'teal',
+            'rgb(176, 237, 225)',
+            'rgb(228, 81, 70)',
+            'rgb(255, 225, 136)',
+        ],
+        ['orange', 'rgb(191, 72, 0)', 'rgb(166, 59, 48)', 'rgb(255, 207, 85)'],
+        [
+            'burgundy',
+            'rgb(107, 31, 58)',
+            'rgb(184, 58, 74)',
+            'rgb(242, 206, 126)',
+        ],
+    ];
+
+    for (const [theme, titleColor, hatColor, starColor] of palettes) {
+        await page.evaluate((value) => {
+            document.documentElement.dataset.theme = value;
+        }, theme);
+
+        assert.equal(
+            await title.evaluate((element) => getComputedStyle(element).color),
+            titleColor,
+            `${theme} title color`,
+        );
+        const hatFill = await hat.evaluate(
+            (element) => getComputedStyle(element, '::before').backgroundImage,
+        );
+        const starFill = await star.evaluate(
+            (element) => getComputedStyle(element).backgroundImage,
+        );
+        assert.ok(hatFill.includes(hatColor), `${theme} hat color`);
+        assert.ok(starFill.includes(starColor), `${theme} star color`);
+    }
+
+    for (const width of [1440, 1024, 800, 799, 390, 320]) {
+        await page.setViewportSize({ width, height: 740 });
+        const header = await page.locator('.hero').boundingBox();
+        assert.ok(header);
+
+        for (const part of [title, hat, star, holly]) {
+            const bounds = await part.boundingBox();
+            assert.ok(bounds);
+            assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+            assert.ok(bounds.y >= header.y);
+        }
     }
 });
 
@@ -368,7 +452,9 @@ test('lets users resize the Image Studio sidebar on desktop and hide the handle 
             '<main class="image-main"><section class="image-results" id="image-results"></section>' +
             '<form id="image-generation-form"><textarea id="image-prompt"></textarea>' +
             '<button id="image-generate-submit" type="submit">Generate</button></form></main></div>' +
-            '<script>' + imageScript + '</script></body>',
+            '<script>' +
+            imageScript +
+            '</script></body>',
     );
 
     const sidebar = page.locator('.image-sidebar');

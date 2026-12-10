@@ -18,6 +18,7 @@
   --hero-text: var(--ink);
   --hero-accent: var(--gold-text);
   --hero-title-em: var(--navy);
+  --holiday-hat: #C43B30;
 
   --hero-sub: var(--ink-soft);
   --crumb-bg: var(--mint);
@@ -79,6 +80,7 @@
   --hero-text: #fff;
   --hero-accent: #F0C878;
   --hero-title-em: #F0C878;
+  --holiday-hat: #E45146;
 
   --hero-sub: #C8E1DC;
   --crumb-bg: var(--navy-deep);
@@ -165,6 +167,7 @@
   --hero-text: #FFFFFF;
   --hero-accent: #FFD0A2;
   --hero-title-em: #FFD0A2;
+  --holiday-hat: #A63B30;
   --hero-sub: #FCE9DC;
   --crumb-bg: var(--navy-deep);
   --crumb-text: #F4DCCB;
@@ -232,6 +235,7 @@
   --hero-text: #FFFFFF;
   --hero-accent: #F2C99F;
   --hero-title-em: #F2C99F;
+  --holiday-hat: #B83A4A;
   --hero-sub: #F0DDE3;
   --crumb-bg: var(--navy-deep);
   --crumb-text: #F0DDE3;
