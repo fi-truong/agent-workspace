@@ -24,7 +24,7 @@ class SharingShowcaseController extends Controller
 {
     private const GALLERY_FILE = 'showcase/agent-showcase-2026-12-16.html';
 
-    private const GALLERY_FILE_HASH = 'f092da7ded5acf94630a51164572a59fe7b9e528e7c2bb001bf58da709207ec7';
+    private const GALLERY_FILE_HASH = 'a4e4033c68700351683a53a84b547006c3f3a06df73eadb4548487db9c7832f4';
 
     private const GALLERY_AGENT_COUNT = 12;
 
