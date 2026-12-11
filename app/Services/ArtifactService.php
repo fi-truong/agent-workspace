@@ -10,6 +10,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -39,7 +41,9 @@ class ArtifactService
         }
         $name = $this->filename($type, $content, $filename);
         $path = $user->id.'/'.Str::uuid().'/'.$name;
-        Storage::disk('ai-artifacts')->put($path, $binary);
+        if (! Storage::disk('ai-artifacts')->put($path, $binary)) {
+            throw new \RuntimeException('The file could not be saved, so no download is available. Please try again or contact support if the problem continues.');
+        }
         $artifact = AiArtifact::create(['user_id' => $user->id, 'conversation_id' => $conversation?->id, 'name' => $name, 'mime_type' => $mime, 'path' => $path, 'size' => strlen($binary)]);
         AdminAuditLog::record('ai_artifact.created', $artifact, ['name' => $name, 'mime_type' => $mime]);
 
@@ -93,7 +97,9 @@ class ArtifactService
         $type = 'code:'.$extension;
         $name = $this->filename($type, '', $filename);
         $path = $user->id.'/'.Str::uuid().'/'.$name;
-        Storage::disk('ai-artifacts')->put($path, $source);
+        if (! Storage::disk('ai-artifacts')->put($path, $source)) {
+            throw new \RuntimeException('The updated file could not be saved, so no download is available. Please try again or contact support if the problem continues.');
+        }
         $artifact = AiArtifact::create([
             'user_id' => $user->id,
             'conversation_id' => $conversation?->id,
@@ -154,6 +160,7 @@ class ArtifactService
             $line = trim($lines[$index]);
             if ($line === '') {
                 $row++;
+
                 continue;
             }
 
@@ -172,6 +179,7 @@ class ArtifactService
                     $this->writeExcelRow($sheet, $row++, $cells);
                 }
                 $row++;
+
                 continue;
             }
 
@@ -187,7 +195,7 @@ class ArtifactService
         }
 
         for ($column = 1; $column <= $widestColumn; $column++) {
-            $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column);
+            $letter = Coordinate::stringFromColumnIndex($column);
             $sheet->getColumnDimension($letter)->setAutoSize(true);
         }
         $sheet->freezePane('A2');
@@ -542,11 +550,11 @@ class ArtifactService
     private function writeExcelRow($sheet, int $row, array $cells, bool $header = false): void
     {
         foreach ($cells as $index => $cell) {
-            $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1);
+            $letter = Coordinate::stringFromColumnIndex($index + 1);
             $coordinate = $letter.$row;
             // AI-generated strings beginning with =, +, - or @ must stay
             // text when the workbook is opened, never executable formulas.
-            $sheet->setCellValueExplicit($coordinate, $cell, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit($coordinate, $cell, DataType::TYPE_STRING);
             $sheet->getStyle($coordinate)->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_TOP);
             $sheet->getStyle($coordinate)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D5E2DD');
             if ($header) {

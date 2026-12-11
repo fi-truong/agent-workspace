@@ -616,6 +616,217 @@ it('creates a requested Excel artifact and returns an authorized download URL', 
     $this->get(route('ai-plus.artifacts.download', $artifact))->assertOk();
 });
 
+it('recovers an explicit first-turn file request when the initial response omits the tool call', function () {
+    config(['openai.api_key' => 'sk-test']);
+    Http::swap(new Factory);
+    Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push(fileActionConfirmationResponse('I’ll create the tracker.'))
+        ->push(fileActionConfirmationResponse())
+        ->push(artifactToolCallResponse('excel', "# Project Tracker\n\n| Task | Owner |\n| --- | --- |\n| Setup | Operations |"))
+        ->push(fileActionConfirmationResponse('Project Tracker'))]);
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Create an Excel file with a project tracker.',
+    ])->assertOk()->assertJsonPath('artifacts.0.name', fn (string $name): bool => str_ends_with($name, '.xlsx'));
+
+    $artifact = AiArtifact::sole();
+    $workbook = IOFactory::load(Storage::disk('ai-artifacts')->path($artifact->path));
+    expect($workbook->getActiveSheet()->rangeToArray('A3:B4'))->toBe([['Task', 'Owner'], ['Setup', 'Operations']]);
+    Http::assertSent(fn (Request $request): bool => str_contains($request['messages'][0]['content'], 'FILE ACTION CONFIRMATION GATE')
+        && ! isset($request['tools']));
+    Http::assertSent(fn (Request $request): bool => str_contains($request['messages'][0]['content'], 'CURRENT TURN FILE RECOVERY'));
+});
+
+it('creates an Excel file when the user completes a file-format clarification', function (string $initialRequest, string $clarification, string $followUp) {
+    config(['openai.api_key' => 'sk-test']);
+    Http::swap(new Factory);
+    Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push([
+            'choices' => [['message' => ['content' => 'I’ll build the project dashboard as an Excel spreadsheet.']]],
+            'usage' => ['prompt_tokens' => 12, 'completion_tokens' => 10],
+            'model' => 'gpt-6-luna',
+        ])
+        ->push(fileActionConfirmationResponse())
+        ->push(artifactToolCallResponse(
+            'excel',
+            "# Project Dashboard\n\n| Milestone | Action Item | Risk | Decision | Owner | Deadline |\n| --- | --- | --- | --- | --- | --- |",
+            'Project dashboard ready.',
+        ))]);
+
+    $conversation = Conversation::create([
+        'user_id' => $this->user->id,
+        'title' => 'Project dashboard',
+        'type' => Conversation::TYPE_CHAT,
+    ]);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'user', 'content' => $initialRequest]);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => $clarification]);
+
+    $response = $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => $followUp,
+        'conversation_id' => $conversation->id,
+    ])->assertOk();
+    $response->assertJsonPath('artifacts.0.name', fn (string $name) => str_ends_with($name, '.xlsx'));
+
+    $artifact = AiArtifact::firstOrFail();
+    $response->assertJsonPath('reply', fn (string $reply) => str_contains($reply, route('ai-plus.artifacts.download', $artifact, false)));
+    $workbook = IOFactory::load(Storage::disk('ai-artifacts')->path($artifact->path));
+    expect($workbook->getActiveSheet()->rangeToArray('A1:F3'))
+        ->toBe([
+            ['Project Dashboard', null, null, null, null, null],
+            [null, null, null, null, null, null],
+            ['Milestone', 'Action Item', 'Risk', 'Decision', 'Owner', 'Deadline'],
+        ]);
+
+    Http::assertSentCount(3);
+    Http::assertSent(fn (Request $request): bool => str_contains(json_encode($request->data()['messages'], JSON_UNESCAPED_UNICODE), $initialRequest)
+        && str_contains(json_encode($request->data()['messages'], JSON_UNESCAPED_UNICODE), $clarification));
+})->with([
+    [
+        'Generate a project dashboard.',
+        'What should the dashboard track, and would you like it as an Excel spreadsheet?',
+        'Track milestones, action items, risks, decisions, owners, and deadlines as an Excel spreadsheet.',
+    ],
+    [
+        'Tạo bảng theo dõi dự án.',
+        'Bạn cần theo dõi những gì và muốn nhận dưới dạng Excel hay Word?',
+        'Theo dõi các mốc tiến độ, công việc, rủi ro, quyết định, người phụ trách và thời hạn, xuất dạng Excel.',
+    ],
+    [
+        'Generate a project dashboard.',
+        'What should it track, and which output would you prefer?',
+        'Excel, please.',
+    ],
+]);
+
+it('does not show unverified file claims when recovery returns no tool call', function (string $recoveryText) {
+    config(['openai.api_key' => 'sk-test']);
+    Http::swap(new Factory);
+    Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push([
+            'choices' => [['message' => ['content' => 'I’ll build the project dashboard as an Excel spreadsheet.']]],
+            'usage' => ['prompt_tokens' => 12, 'completion_tokens' => 10],
+            'model' => 'gpt-6-luna',
+        ])
+        ->push(fileActionConfirmationResponse())
+        ->push([
+            'choices' => [['message' => ['content' => $recoveryText]]],
+            'usage' => ['prompt_tokens' => 12, 'completion_tokens' => 10],
+            'model' => 'gpt-6-luna',
+        ])]);
+
+    $conversation = Conversation::create([
+        'user_id' => $this->user->id,
+        'title' => 'Project dashboard',
+        'type' => Conversation::TYPE_CHAT,
+    ]);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'user', 'content' => 'Generate a project dashboard.']);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => 'What should it track, and which output would you prefer?']);
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Excel, please.',
+        'conversation_id' => $conversation->id,
+    ])->assertOk()->assertJsonPath('artifacts', [])
+        ->assertJsonPath('artifact_error', fn (string $error): bool => str_contains($error, 'No downloadable file was created'))
+        ->assertJsonPath('reply', 'No downloadable file was created. You can try creating the file again.');
+
+    expect(AiArtifact::query()->count())->toBe(0);
+    Http::assertSentCount(3);
+})->with([
+    'promise' => ['I’ll prepare that dashboard as an Excel spreadsheet.'],
+    'success claim followed by a question' => ['The file is ready. Would you like anything else?'],
+]);
+
+it('does not create a file when the user only checks status after a file clarification', function () {
+    config(['openai.api_key' => 'sk-test']);
+    Http::swap(new Factory);
+    Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push(['choices' => [['message' => ['content' => 'The dashboard is not ready yet.']]], 'usage' => ['prompt_tokens' => 8, 'completion_tokens' => 6], 'model' => 'gpt-6-luna'])
+        ->push(fileActionConfirmationResponse('AI_PLUS_FILE_ACTION_NOT_REQUESTED'))
+        ->push(fileActionConfirmationResponse('AI_PLUS_FILE_ACTION_NOT_REQUESTED'))]);
+
+    $conversation = Conversation::create([
+        'user_id' => $this->user->id,
+        'title' => 'Project dashboard',
+        'type' => Conversation::TYPE_CHAT,
+    ]);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'user', 'content' => 'Generate a project dashboard.']);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => 'What should it track, and which output would you prefer?']);
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Are you working on it?',
+        'conversation_id' => $conversation->id,
+    ])->assertOk()->assertJsonPath('artifacts', []);
+
+    expect(AiArtifact::query()->count())->toBe(0);
+});
+
+it('completes a short file-format clarification through the streaming chat endpoint', function () {
+    config(['openai.api_key' => 'sk-test']);
+    Http::swap(new Factory);
+    $streamBody = collect([
+        ['choices' => [['delta' => ['content' => 'I’ll build the dashboard as an Excel spreadsheet.'], 'finish_reason' => null]], 'model' => 'gpt-6-luna'],
+        ['choices' => [['delta' => [], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 12, 'completion_tokens' => 10], 'model' => 'gpt-6-luna'],
+    ])->map(fn (array $event): string => 'data: '.json_encode($event)."\n\n")
+        ->push("data: [DONE]\n\n")
+        ->implode('');
+    $streamOutput = '';
+    $capturingStream = false;
+    Http::fake(['https://api.openai.com/*' => function (Request $request) use ($streamBody, &$streamOutput, &$capturingStream) {
+        if (($request->data()['stream'] ?? false) === true) {
+            // The controller drains buffers before calling the provider.
+            ob_start(function (string $output) use (&$streamOutput): string {
+                $streamOutput .= $output;
+
+                return '';
+            });
+            $capturingStream = true;
+
+            return Http::response($streamBody, 200, ['Content-Type' => 'text/event-stream']);
+        }
+
+        if (! isset($request->data()['tools'])) {
+            return Http::response(fileActionConfirmationResponse());
+        }
+
+        return Http::response(artifactToolCallResponse(
+            'excel',
+            "# Dashboard\n\n| Milestone | Owner | Deadline |\n| --- | --- | --- |",
+            'Dashboard ready.',
+        ));
+    }]);
+
+    $conversation = Conversation::create([
+        'user_id' => $this->user->id,
+        'title' => 'Project dashboard',
+        'type' => Conversation::TYPE_CHAT,
+    ]);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'user', 'content' => 'Generate a project dashboard.']);
+    Message::create(['conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => 'What should it track, and which output would you prefer?']);
+
+    $response = $this->post('/ai-plus/agent-workspace/send-stream', [
+        'message' => 'Excel, please.',
+        'conversation_id' => $conversation->id,
+    ])->assertOk();
+    $bufferLevel = ob_get_level();
+    try {
+        $response->baseResponse->getCallback()();
+    } finally {
+        if ($capturingStream) {
+            ob_end_flush();
+        }
+        while (ob_get_level() < $bufferLevel) {
+            ob_start();
+        }
+    }
+
+    $artifact = AiArtifact::firstOrFail();
+    expect($streamOutput)->not->toContain('event: delta', 'I’ll build')
+        ->toContain('event: done', 'Dashboard ready.', 'download')
+        ->and($artifact->name)->toEndWith('.xlsx')
+        ->and(Message::where('role', 'assistant')->latest('id')->value('content'))
+        ->toContain(route('ai-plus.artifacts.download', $artifact, false));
+});
+
 it('creates a valid private PowerPoint artifact when requested', function () {
     config(['openai.api_key' => 'sk-test']);
     Http::swap(new Factory);
@@ -1125,15 +1336,25 @@ it('preserves a missing source explanation when first turn file recovery cannot 
     Http::fake(['https://api.openai.com/*' => Http::sequence()
         ->push(fileActionConfirmationResponse('I cannot create a Word file here.'))
         ->push(fileActionConfirmationResponse())
-        ->push(fileActionConfirmationResponse('The requested source table is missing; no file was created.'))]);
+        ->push([
+            'choices' => [['message' => ['content' => null, 'tool_calls' => [[
+                'id' => 'missing-input', 'type' => 'function', 'function' => [
+                    'name' => 'ask_for_missing_file_input',
+                    'arguments' => json_encode(['question' => 'Could you upload the source table?']),
+                ],
+            ]]]]],
+            'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 8],
+            'model' => 'gpt-6-luna',
+        ])]);
 
     $this->postJson('/ai-plus/agent-workspace/send', [
         'message' => 'Create a draft Word report from the source table.',
     ])->assertOk()->assertJsonPath('artifacts', [])
-        ->assertJsonPath('reply', 'The requested source table is missing; no file was created.');
+        ->assertJsonPath('reply', 'No downloadable file was created. Could you upload the source table?');
 
     Http::assertSentCount(3);
     Http::assertSent(fn (Request $request): bool => str_contains($request['messages'][0]['content'], 'CURRENT TURN FILE RECOVERY')
+        && ($request['tools'][1]['function']['name'] ?? null) === 'ask_for_missing_file_input'
         && ($request['tool_choice'] ?? null) === 'auto');
     expect(AiArtifact::count())->toBe(0);
 });
@@ -1424,6 +1645,37 @@ it('formats Markdown exports for Excel, PDF, and HTML', function () {
         ->toContain('<table>');
 });
 
+it('does not save an artifact record when private storage rejects a generated file', function () {
+    $disk = Mockery::mock();
+    $disk->shouldReceive('put')->once()->andReturnFalse();
+    Storage::shouldReceive('disk')->with('ai-artifacts')->once()->andReturn($disk);
+
+    expect(fn () => app(ArtifactService::class)->generate($this->user, null, 'text', 'A generated document.'))
+        ->toThrow(RuntimeException::class, 'file could not be saved');
+
+    expect(AiArtifact::query()->count())->toBe(0);
+});
+
+it('does not save a patched source record when private storage rejects the updated file', function () {
+    $disk = Mockery::mock();
+    $disk->shouldReceive('put')->once()->andReturnFalse();
+    Storage::shouldReceive('disk')->with('ai-artifacts')->once()->andReturn($disk);
+
+    expect(fn () => app(ArtifactService::class)->generatePatchedSourceCode(
+        $this->user,
+        null,
+        'py',
+        "print('before')",
+        json_encode([
+            'summary' => 'Updated the greeting.',
+            'edits' => [['find' => "print('before')", 'replace' => "print('after')"]],
+        ], JSON_THROW_ON_ERROR),
+        'school_tool.py',
+    ))->toThrow(RuntimeException::class, 'updated file could not be saved');
+
+    expect(AiArtifact::query()->count())->toBe(0);
+});
+
 it('exports a conversation with user-selected document options', function () {
     config(['openai.api_key' => 'sk-test']);
     $conversation = Conversation::create([
@@ -1526,21 +1778,21 @@ it('uses the model-selected HTML format for a Vietnamese homepage file request',
         ->toContain('<a href="#">App 1</a>');
 });
 
-it('does not infer or retry file creation when the model does not call the artifact tool', function () {
+it('does not recover a file creation from a first-turn capability question', function () {
     config(['openai.api_key' => 'sk-test']);
     Http::swap(new Factory);
-    Http::fake(['https://api.openai.com/*' => Http::response([
-        'choices' => [['message' => ['content' => 'Mình có thể tạo file HTML nếu bạn muốn.']]],
-        'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 8],
-        'model' => 'gpt-6-luna',
-    ])]);
+    Http::fake(['https://api.openai.com/*' => Http::sequence()
+        ->push(fileActionConfirmationResponse('Mình có thể tạo file HTML nếu bạn muốn.'))
+        ->push(fileActionConfirmationResponse('Đây chỉ là câu hỏi về khả năng tạo file.'))
+        ->push(fileActionConfirmationResponse('Tạo file HTML'))]);
 
     $response = $this->postJson('/ai-plus/agent-workspace/send', [
-        'message' => 'viết file HTML cho trang chủ có 10 thẻ app',
+        'message' => 'AI+ có thể viết file HTML cho trang chủ không?',
     ])->assertOk()->assertJsonPath('artifacts', []);
 
     expect(AiArtifact::count())->toBe(0)
         ->and($response->json('reply'))->toBe('Mình có thể tạo file HTML nếu bạn muốn.');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request['messages'][0]['content'], 'CURRENT TURN FILE RECOVERY'));
 });
 
 it('does not create a file when the model proposes one for a normal question', function () {

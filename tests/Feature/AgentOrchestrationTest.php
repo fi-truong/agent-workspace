@@ -744,8 +744,7 @@ it('recovers a first turn Word request using current sources and completed speci
         && requestHasContent($request, 'ACTIVITY_PLAN')
         && requestHasContent($request, 'EVIDENCE_REVIEW')
         && collect($request['messages'])->contains(fn (array $message): bool => ($message['role'] ?? '') === 'tool')
-        && count($request['tools'] ?? []) === 1
-        && $request['tools'][0]['function']['name'] === 'create_ai_artifact');
+        && array_column(array_column($request['tools'], 'function'), 'name') === ['create_ai_artifact', 'ask_for_missing_file_input']);
     $artifact = AiArtifact::sole();
     $zip = new ZipArchive;
     expect($zip->open(Storage::disk('ai-artifacts')->path($artifact->path)))->toBeTrue();
