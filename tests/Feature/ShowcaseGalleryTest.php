@@ -38,6 +38,26 @@ test('the gallery follows the showcase sign-in and AI policy requirements', func
         ->assertRedirect(route('ai-plus.policy-acceptance.show'));
 });
 
+test('the private event brochure is served with voting enabled when installed', function () {
+    $file = 'showcase/agent-showcase-2026-12-16.html';
+    $brochurePath = storage_path('app/private/'.$file);
+    if (is_file($brochurePath) === false) {
+        $this->markTestSkipped('The private brochure is installed separately from the repository.');
+    }
+
+    Storage::fake('local')->put($file, file_get_contents($brochurePath));
+    $response = $this->actingAs(User::factory()->create())
+        ->get(route('ai-plus.sharing-showcase.gallery'))
+        ->assertOk();
+
+    $html = $response->getContent();
+    expect($html)->toBeString();
+    expect(str_contains($html, 'showcase-gallery-voting.js'))->toBeTrue()
+        ->and(str_contains($html, "{n:10,u:'CIEC',name:['Trợ lý Thiết kế Khảo sát Trường học','School Survey Design Assistant']"))->toBeTrue()
+        ->and(str_contains($html, 'cập nhật ngày 15/12/2026'))->toBeTrue()
+        ->and(str_contains($html, 'updated 15 December 2026'))->toBeTrue();
+});
+
 test('gallery navigation links to AI+ and escapes the signed-in display name', function () {
     $response = $this->blade(
         "@include('ai-plus.sharing-showcase.gallery-navigation', ['accountName' => \$accountName])",
