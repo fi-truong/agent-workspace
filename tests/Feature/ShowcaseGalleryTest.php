@@ -128,6 +128,7 @@ test('only administrators can view the aggregate results for all gallery station
         ->assertViewHas('participants', 2)
         ->assertViewHas('results', fn ($results) => $results->count() === 12
             && $results->pluck('number')->all() === [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            && $results->firstWhere('number', 10)['name'] === 'Trợ lý Thiết kế Khảo sát Trường học'
             && $results->pluck('hearts')->all() === [2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         ->assertDontSee($first->name)
         ->assertDontSee($second->name);

@@ -21,7 +21,7 @@ class ShowcaseController extends Controller
         7 => 'Trợ lý thư viện thông minh',
         8 => 'Trợ lý giáo dục hành vi học sinh',
         9 => 'Chương trình ACES',
-        10 => 'AM – Trợ lý tra cứu quy định hội họp',
+        10 => 'Trợ lý Thiết kế Khảo sát Trường học',
         11 => 'HIHI – Trợ lý hỗ trợ nội bộ dành cho Giáo viên và Nhân viên',
         12 => 'Trợ lý dinh dưỡng học đường',
     ];
