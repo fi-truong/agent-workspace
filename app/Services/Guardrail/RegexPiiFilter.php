@@ -6,6 +6,18 @@ class RegexPiiFilter
 
 {
 
+    private const STUDENT_FIELD = '(?:MSSV|MSHS|mã\h*(?:số\h*)?(?:học\h*sinh|sinh\h*viên)|student\h*(?:id|number))';
+
+    private const FINANCIAL_FIELD = '(?:mã\h*(?:CQT|(?:của\h*)?cơ\h*quan\h*thuế|số\h*thuế)|MST|(?:số|mã)\h*hóa\h*đơn|tax\h*(?:code|id)|invoice\h*(?:no\.?|number|id))';
+
+    private const LABELED_STUDENT_VALUE = '(?:(?:HS|SV)[-_]?[0-9]{6,8}|[0-9]{7})';
+
+    private const LABELED_FINANCIAL_VALUE = '[A-Z0-9]+(?:[.\/-][A-Z0-9]+)*';
+
+    private const SEVEN_DIGIT_NUMBER = '/(?<![\p{L}\p{M}\p{N}])[0-9]{7}(?![\p{L}\p{M}\p{N}])/u';
+
+    private const FIELD_TRANSLATION = '(?:\h*\([^()]{1,32}\))?';
+
     /**
 
      * Patterns for Vietnamese PII detection.
@@ -116,6 +128,7 @@ class RegexPiiFilter
 
     private readonly array $emailDomainWhitelist;
  
+    /** @param array<int, string>|null $emailDomainWhitelist */
     public function __construct(?array $emailDomainWhitelist = null)
 
     {
@@ -167,22 +180,28 @@ class RegexPiiFilter
         $detected = [];
 
         $seenOrigins = [];
+
+        $studentIdentifierRisks = $this->studentIdentifierRisks($text);
+        $redactByOffset = $replace && ! $detectOnly && $studentIdentifierRisks !== [];
+        $redactions = [];
  
         foreach (self::PATTERNS as $key => $config) {
 
             $matches = [];
 
-            $matchCount = preg_match_all($config['pattern'], $text, $matches);
+            $matchCount = preg_match_all($config['pattern'], $text, $matches, PREG_OFFSET_CAPTURE);
  
-            if ($matchCount === 0) {
+            if (! $matchCount) {
 
                 continue;
 
             }
  
-            $uniqueMatches = array_unique($matches[0]);
- 
-            foreach ($uniqueMatches as $match) {
+            foreach ($matches[0] as [$match, $offset]) {
+
+                if ($redactByOffset && ($key !== 'email' || ! $this->isWhitelistedEmail($match))) {
+                    $redactions[] = [$offset, strlen($match), $config['replacement']];
+                }
 
                 if (isset($seenOrigins[$match])) {
 
@@ -214,7 +233,7 @@ class RegexPiiFilter
 
             }
  
-            if (! $replace || $detectOnly) {
+            if (! $replace || $detectOnly || $redactByOffset) {
 
                 continue;
 
@@ -240,22 +259,26 @@ class RegexPiiFilter
 
         }
 
-        $studentIdentifierRisks = $this->studentIdentifierRisks($text);
-        foreach ($studentIdentifierRisks as $type => $identifiers) {
+        foreach ($studentIdentifierRisks as $type => $matches) {
+            if ($redactByOffset) {
+                foreach ($matches as $offset => $identifier) {
+                    $redactions[] = [$offset, strlen($identifier), '[MÃ_HS]'];
+                }
+            }
             $detected[] = [
                 'type' => $type,
                 'description' => $type === 'student_id_batch'
                     ? 'Batch of ten or more seven-digit student identifiers'
                     : 'Seven-digit student identifier in student-record context',
-                'original' => implode(', ', array_slice($identifiers, 0, 10)),
+                'original' => implode(', ', array_slice(array_unique($matches), 0, 10)),
                 'replacement' => '[MÃ_HS]',
             ];
         }
 
-        if ($replace && ! $detectOnly && $studentIdentifierRisks !== []) {
-            $filtered = preg_replace('/(?<!\d)\d{7}(?!\d)/', '[MÃ_HS]', $filtered);
+        if ($redactByOffset) {
+            $filtered = $this->redactSpans($text, $redactions);
         }
- 
+
         return [
 
             'filtered' => $filtered,
@@ -347,24 +370,182 @@ class RegexPiiFilter
     /** @return array<string, array<int, string>> */
     private function studentIdentifierRisks(string $text): array
     {
-        preg_match_all('/(?<!\d)\d{7}(?!\d)/', $text, $found);
-        $identifiers = array_values(array_unique($found[0] ?? []));
-
-        if ($identifiers === []) {
+        if (preg_match('/[0-9]{6}/', $text) !== 1) {
             return [];
         }
 
-        $risks = [];
-        if (count($identifiers) >= 10) {
-            $risks['student_id_batch'] = $identifiers;
+        $lines = preg_split('/\r\n|\r|\n|(\f)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_OFFSET_CAPTURE) ?: [];
+        $tableMatches = $this->tableIdentifiers($lines);
+        $context = $this->labeledIdentifiers($lines, self::STUDENT_FIELD, self::LABELED_STUDENT_VALUE) + $tableMatches['student'];
+        $financial = $this->labeledIdentifiers($lines, self::FINANCIAL_FIELD, self::LABELED_FINANCIAL_VALUE) + $tableMatches['financial'];
+        $financialNumberOffsets = [];
+        foreach ($financial as $offset => $value) {
+            preg_match_all(self::SEVEN_DIGIT_NUMBER, $value, $found, PREG_OFFSET_CAPTURE);
+            foreach ($found[0] as [, $position]) {
+                $financialNumberOffsets[$offset + $position] = true;
+            }
         }
 
-        $studentRecordLabels = '/(?:\bMSSV\b|\bMSHS\b|\bstudent\s*id\b|họ\s*tên|ho\s*ten|\blớp\b|\blop\b|\bđiểm\b|\bdiem\b)/iu';
-        if (preg_match($studentRecordLabels, $text) === 1) {
-            $risks['student_record_context'] = $identifiers;
+        $batch = [];
+        if (preg_match_all(self::SEVEN_DIGIT_NUMBER, $text, $found, PREG_OFFSET_CAPTURE)) {
+            foreach ($found[0] as [$identifier, $offset]) {
+                if (! isset($financialNumberOffsets[$offset]) || isset($context[$offset])) {
+                    $batch[$offset] = $identifier;
+                }
+            }
+        }
+
+        $risks = [];
+        if (count(array_unique($batch)) >= 10) {
+            $risks['student_id_batch'] = $batch;
+        }
+
+        if ($context !== []) {
+            $risks['student_record_context'] = $context;
         }
 
         return $risks;
+    }
+
+    /** @param list<array{int, int, string}> $redactions */
+    private function redactSpans(string $text, array $redactions): string
+    {
+        // Use byte offsets against the original text, even when two rules overlap.
+        usort($redactions, fn (array $a, array $b): int => ($a[0] <=> $b[0]) ?: ($b[1] <=> $a[1]));
+        $filtered = '';
+        $end = 0;
+        foreach ($redactions as [$offset, $length, $replacement]) {
+            if ($offset >= $end) {
+                $filtered .= substr($text, $end, $offset - $end).$replacement;
+            }
+            $end = max($end, $offset + $length);
+        }
+
+        return $filtered.substr($text, $end);
+    }
+
+    /**
+     * @param  list<array{string, int}>  $lines
+     * @return array<int, string> Values indexed by their byte offset in the original text.
+     */
+    private function labeledIdentifiers(array $lines, string $labels, string $value): array
+    {
+        $label = '(?<![\p{L}\p{M}\p{N}])'.$labels.'(?![\p{L}\p{M}\p{N}])';
+        $gap = '(?:\h*[:#=\-]\h*|\h+)';
+        $matches = [];
+
+        foreach ($lines as $index => [$line, $offset]) {
+            preg_match_all('/'.$label.self::FIELD_TRANSLATION.$gap.'('.$value.')(?![\p{L}\p{M}\p{N}])/iu', $line, $found, PREG_OFFSET_CAPTURE);
+            foreach ($found[1] ?? [] as [$identifier, $position]) {
+                $matches[$offset + $position] = $identifier;
+            }
+            if (preg_match('/^\h*'.$label.self::FIELD_TRANSLATION.'\h*[:#=\-]?\h*$/iuD', $line) !== 1) {
+                continue;
+            }
+            [$nextLine, $nextOffset] = $lines[$index + 1] ?? ['', 0];
+            if (preg_match('/^\h*$/uD', $nextLine) === 1) {
+                [$nextLine, $nextOffset] = $lines[$index + 2] ?? ['', 0];
+            }
+            if (preg_match('/^\h*('.$value.')\h*$/iuD', $nextLine, $found, PREG_OFFSET_CAPTURE) === 1) {
+                [$identifier, $position] = $found[1];
+                $matches[$nextOffset + $position] = $identifier;
+            }
+        }
+
+        return $matches;
+    }
+
+    /**
+     * @param  list<array{string, int}>  $lines
+     * @return array{student: array<int, string>, financial: array<int, string>}
+     */
+    private function tableIdentifiers(array $lines): array
+    {
+        $matches = ['student' => [], 'financial' => []];
+        $table = null;
+
+        foreach ($lines as [$line, $offset]) {
+            $format = $table['format'] ?? match (true) {
+                str_contains($line, "\t") => 'tabs',
+                str_contains($line, '|') => 'pipes',
+                preg_match('/\S {2,}\S/u', $line) === 1 => 'layout',
+                str_contains($line, ',') => 'csv',
+                default => null,
+            };
+            if ($format === null) {
+                continue;
+            }
+
+            $cells = $this->tableCells($line, $format);
+            $columns = $this->identifierColumns($cells);
+            if ($columns !== [] && count($cells) > 1) {
+                $table = ['format' => $format, 'width' => count($cells), 'columns' => $columns];
+
+                continue;
+            }
+
+            if ($table === null || count($cells) !== $table['width'] || trim($line) === '') {
+                $table = null;
+
+                continue;
+            }
+
+            foreach ($table['columns'] as $column => $kind) {
+                [$cell, $cellOffset] = $cells[$column];
+                $value = $kind === 'student' ? self::LABELED_STUDENT_VALUE : self::LABELED_FINANCIAL_VALUE;
+                if (preg_match('/^\h*"?\h*('.$value.')\h*"?\h*$/iuD', $cell, $found, PREG_OFFSET_CAPTURE) === 1) {
+                    [$identifier, $position] = $found[1];
+                    $matches[$kind][$offset + $cellOffset + $position] = $identifier;
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    /** @return list<array{string, int}> */
+    private function tableCells(string $line, string $format): array
+    {
+        if ($format === 'csv') {
+            // Keep byte positions and honor commas inside quoted cells.
+            preg_match_all('/(?:^|,)(\h*"(?:[^"]|"")*"\h*|[^,]*)(?=,|$)/uD', $line, $found, PREG_OFFSET_CAPTURE);
+
+            return $found[1];
+        }
+
+        $separator = match ($format) {
+            'tabs' => '/\t/',
+            'pipes' => '/\|/',
+            default => '/(?<=\S) {2,}(?=\S)/u',
+        };
+
+        return preg_split($separator, $line, -1, PREG_SPLIT_OFFSET_CAPTURE) ?: [];
+    }
+
+    /**
+     * @param  list<array{string, int}>  $cells
+     * @return array<int, 'student'|'financial'>
+     */
+    private function identifierColumns(array $cells): array
+    {
+        $columns = [];
+        $genericIdColumns = [];
+        $hasNameColumn = false;
+        $hasSchoolColumn = false;
+        foreach ($cells as $index => [$cell]) {
+            $header = trim($cell, " \t\"*");
+            if (preg_match('/^'.self::STUDENT_FIELD.self::FIELD_TRANSLATION.'$/iuD', $header) === 1) {
+                $columns[$index] = 'student';
+            } elseif (preg_match('/^'.self::FINANCIAL_FIELD.self::FIELD_TRANSLATION.'$/iuD', $header) === 1) {
+                $columns[$index] = 'financial';
+            } elseif (preg_match('/^(?:mã|mã số|id)$/iuD', $header) === 1) {
+                $genericIdColumns[$index] = 'student';
+            }
+            $hasNameColumn = $hasNameColumn || preg_match('/^(?:họ(?: và)? tên|full name)$/iuD', $header) === 1;
+            $hasSchoolColumn = $hasSchoolColumn || preg_match('/^(?:lớp|điểm|class|grade|score)$/iuD', $header) === 1;
+        }
+
+        return $hasNameColumn && $hasSchoolColumn ? $columns + $genericIdColumns : $columns;
     }
 
 }

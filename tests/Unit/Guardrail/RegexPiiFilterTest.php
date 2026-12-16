@@ -350,6 +350,69 @@ describe('RegexPiiFilter', function () {
             expect($result['has_pii'])->toBeTrue()
                 ->and(array_column($result['detected'], 'type'))->toContain('student_record_context');
         });
+
+        test('does not treat digits embedded in a supplier tax code as a student identifier', function () {
+            $invoice = "Họ tên người mua hàng:\nMã CQT: ZZ1900234QQXY\nTổng tiền thanh toán: 2.300.000";
+            $result = $this->filter->filter($invoice);
+
+            expect($result['has_pii'])->toBeFalse()
+                ->and($result['filtered'])->toBe($invoice);
+        });
+
+        test('redacts the labeled student identifier without redacting unrelated numbers', function () {
+            $text = 'MSSV: 1234567; Mã hóa đơn: 7654321';
+            $result = $this->filter->filter($text);
+
+            expect($result['has_pii'])->toBeTrue()
+                ->and($result['filtered'])->toBe('MSSV: [MÃ_HS]; Mã hóa đơn: 7654321');
+        });
+
+        test('redacts just the student occurrence of a number also used on an invoice', function () {
+            $text = "Số hóa đơn: 1000123\nMSHS: 1000123";
+
+            expect($this->filter->filter($text)['filtered'])->toBe("Số hóa đơn: 1000123\nMSHS: [MÃ_HS]");
+        });
+
+        test('recognizes invoice fields before counting unclassified seven-digit numbers', function () {
+            $numbers = range(1_000_120, 1_000_129);
+            $labeled = implode("\n", array_map(fn ($number) => "Số hóa đơn (Invoice No.): {$number}", $numbers));
+            $table = "Số hóa đơn,Nhà cung cấp\n".implode("\n", array_map(fn ($number) => "{$number},\"Mẫu, thử nghiệm\"", $numbers));
+
+            foreach ([$labeled, $table] as $invoice) {
+                expect($this->filter->hasPii($invoice))->toBeFalse()
+                    ->and($this->filter->filter($invoice)['filtered'])->toBe($invoice);
+            }
+        });
+
+        test('still detects an unclassified batch alongside invoice numbers', function () {
+            $numbers = implode(', ', range(1_000_120, 1_000_129));
+            $result = $this->filter->filter("Số hóa đơn: 1000120\nDanh sách: {$numbers}");
+
+            expect(array_column($result['detected'], 'type'))->toContain('student_id_batch')
+                ->and($result['filtered'])->toStartWith("Số hóa đơn: 1000120\nDanh sách: [MÃ_HS]");
+        });
+
+        test('finds student identifiers in records and tables', function (string $text) {
+            $result = $this->filter->filter($text);
+
+            expect(array_column($result['detected'], 'type'))->toContain('student_record_context')
+                ->and($this->filter->hasPii($text))->toBeTrue()
+                ->and($result['filtered'])->not->toContain('1000123');
+        })->with([
+            'prefixed identifier' => 'MSHS: HS-1000123',
+            'split field' => "Mã số học sinh:\n\n1000123",
+            'PDF layout columns' => "Họ tên      Student ID   Lớp\nMẫu giả     1000123      10A1",
+            'PDF school table with generic ID header' => "Họ tên     Mã         Lớp\nMẫu giả    1000123    10A1",
+            'quoted CSV cell' => "Name,Student ID,Class\n\"Mẫu, thử nghiệm\",\"1000123\",10A1",
+            'spreadsheet cell' => "Họ tên | MSHS | Lớp\nMẫu giả | HS1000123 | 10A1",
+        ]);
+
+        test('still redacts other PII when the numeric student identifier overlaps an email', function () {
+            $text = 'MSHS: 1000123@example.com; Số tài khoản: 1234567890123456';
+            $result = $this->filter->filter($text);
+
+            expect($result['filtered'])->toBe('MSHS: [EMAIL]; Số tài khoản: [SỐ_TK]');
+        });
     });
 
     describe('getPatterns static method', function () {

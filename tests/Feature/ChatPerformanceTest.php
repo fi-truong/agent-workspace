@@ -61,6 +61,32 @@ it('reads the PDF once while retaining attachment PII protection', function () {
     Process::assertRanTimes(fn () => true, 1);
 });
 
+it('allows an invoice PDF whose supplier tax code contains an embedded seven-digit sequence', function () {
+    Process::fake(['*' => Process::result("HÓA ĐƠN GIÁ TRỊ GIA TĂNG\nHọ tên người mua hàng:\nMã CQT: ZZ1900234QQXY\nTổng tiền thanh toán: 2.300.000")]);
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Kiểm tra hóa đơn đính kèm.',
+        'documents' => [['name' => 'supplier-invoice.pdf', 'data_url' => 'data:application/pdf;base64,'.base64_encode('%PDF-1.4 sample')]],
+    ])->assertOk()
+        ->assertJson(['blocked' => false]);
+});
+
+it('blocks a mixed invoice PDF with a student record before saving or calling OpenAI', function (string $route, string $record) {
+    $invoice = "HÓA ĐƠN GIÁ TRỊ GIA TĂNG\nHọ tên người mua hàng:\nMã CQT: AB1000123CD\nSố hóa đơn: 1000123";
+    Process::fake(['*' => Process::result($invoice."\f".$record)]);
+
+    $this->postJson('/ai-plus/agent-workspace/'.$route, [
+        'message' => 'Kiểm tra tài liệu đính kèm.',
+        'documents' => [['name' => 'mixed.pdf', 'data_url' => 'data:application/pdf;base64,'.base64_encode('%PDF-1.4 sample')]],
+    ])->assertStatus(422)->assertJsonPath('blocked', true);
+
+    expect(Message::count())->toBe(0);
+    Http::assertNothingSent();
+})->with(['send', 'send-stream'])->with([
+    'student ID with a prefix' => "Hồ sơ học sinh\nMSHS: HS1000123",
+    'PDF columns' => "Họ tên      MSHS      Lớp\nMẫu giả     1000123   10A1",
+]);
+
 it('still blocks student identifiers from cached PDF extraction before saving a message', function () {
     $records = implode("\n", array_map(fn (int $n) => (string) (1000000 + $n), range(1, 12)));
     Process::fake(['*' => Process::result("Danh sách mã số học sinh\n".$records)]);

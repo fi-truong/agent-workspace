@@ -3265,3 +3265,16 @@ it('blocks a text attachment containing a student identifier with student-record
 
     expect(Conversation::count())->toBe(0);
 });
+
+it('allows a supplier invoice whose tax code contains seven digits beside a blank buyer-name field', function () {
+    $invoice = "HÓA ĐƠN GIÁ TRỊ GIA TĂNG\nHọ tên người mua hàng:\nMã CQT: ZZ1900234QQXY\nTổng tiền thanh toán: 2.300.000";
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Kiểm tra hóa đơn đính kèm.',
+        'documents' => [[
+            'name' => 'supplier-invoice.txt',
+            'data_url' => 'data:text/plain;base64,'.base64_encode($invoice),
+        ]],
+    ])->assertOk()
+        ->assertJson(['blocked' => false]);
+});
