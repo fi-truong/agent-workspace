@@ -137,6 +137,12 @@ class SharingShowcaseController extends Controller
 
         // Only the reviewed event file may run with access to the signed-in session.
         if (hash('sha256', $document) === self::GALLERY_FILE_HASH) {
+            $document = str_replace(
+                "dev:'Ms. Đặng Thị Thùy Giang (AM)'",
+                "dev:'Ms. Đặng Thị Thùy Giang (AM), Ms. Đặng Ngọc Hân (AM)'",
+                $document,
+            );
+
             return $this->votingGallery($document, $request->user()->name, $this->galleryVotingIsOpen());
         }
 

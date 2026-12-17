@@ -57,6 +57,7 @@ test('the private event brochure announces that voting is closed when installed'
     expect($html)->toBeString();
     expect(str_contains($html, 'showcase-gallery-voting.js'))->toBeTrue()
         ->and(str_contains($html, 'name="gallery-voting-open" content="0"'))->toBeTrue()
+        ->and(str_contains($html, "dev:'Ms. Đặng Thị Thùy Giang (AM), Ms. Đặng Ngọc Hân (AM)'"))->toBeTrue()
         ->and(str_contains($html, "{n:10,u:'CIEC',name:['Trợ lý Thiết kế Khảo sát Trường học','School Survey Design Assistant']"))->toBeTrue()
         ->and(str_contains($html, 'cập nhật ngày 15/12/2026'))->toBeTrue()
         ->and(str_contains($html, 'updated 15 December 2026'))->toBeTrue();
