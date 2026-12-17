@@ -55,6 +55,11 @@
     text-wrap: initial;
 }
 
+.gallery-vote-bar--closed {
+    border-color: var(--green);
+    background: var(--mint);
+}
+
 .gallery-vote-bar p {
     margin: 4px 0 0;
     font-size: 14px;

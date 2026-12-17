@@ -4,8 +4,11 @@
         'meta[name="gallery-vote-url"]',
     )?.content;
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+    const votingOpen =
+        document.querySelector('meta[name="gallery-voting-open"]')?.content ===
+        '1';
 
-    if (!grid || !endpoint || !csrf) {
+    if (!grid) {
         return;
     }
 
@@ -19,6 +22,8 @@
         vi: {
             title: 'Bình chọn Agent yêu thích',
             hint: 'Chọn tối đa 3 Agent. Bấm lại vào tim đã chọn để đổi ý.',
+            closedTitle: 'Bình chọn đã kết thúc',
+            closedHint: 'Cảm ơn mọi người đã tham gia bình chọn.',
             count: (n) => `Đã chọn ${n}/${limit}`,
             max: 'Bạn đã chọn đủ 3 Agent. Bỏ một tim để chọn Agent khác.',
             error: 'Chưa đồng bộ được bình chọn. Vui lòng thử lại.',
@@ -28,6 +33,8 @@
         en: {
             title: 'Vote for your favourite agents',
             hint: 'Choose up to 3 agents. Tap a filled heart to remove your vote.',
+            closedTitle: 'Voting has ended',
+            closedHint: 'Thank you to everyone who took part.',
             count: (n) => `${n}/${limit} selected`,
             max: 'You’ve chosen 3 agents. Remove a heart to choose another.',
             error: 'Could not sync your votes. Please try again.',
@@ -60,6 +67,35 @@
     const retry = bar.querySelector('.gallery-vote-retry');
     const heart =
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 4.8a5.2 5.2 0 0 0-7.4 0L12 6.3l-1.5-1.5a5.2 5.2 0 0 0-7.4 7.4l1.5 1.5L12 21l7.4-7.3 1.5-1.5a5.2 5.2 0 0 0 0-7.4Z"/></svg>';
+
+    if (!votingOpen) {
+        function showClosedNotice() {
+            const strings = copy[language()];
+            title.textContent = strings.closedTitle;
+            hint.textContent = strings.closedHint;
+            counter.hidden = true;
+            status.hidden = true;
+            retry.hidden = true;
+            grid.querySelectorAll('.gallery-heart').forEach((button) =>
+                button.remove(),
+            );
+        }
+
+        bar.classList.add('gallery-vote-bar--closed');
+        showClosedNotice();
+        new MutationObserver(showClosedNotice).observe(
+            document.documentElement,
+            { attributeFilter: ['lang'] },
+        );
+
+        return;
+    }
+
+    if (!endpoint || !csrf) {
+        bar.remove();
+
+        return;
+    }
 
     function update() {
         const lang = language();

@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -29,6 +30,8 @@ class SharingShowcaseController extends Controller
     private const GALLERY_AGENT_COUNT = 12;
 
     private const GALLERY_VOTE_LIMIT = 3;
+
+    private const GALLERY_VOTING_CLOSES_AT = '2026-12-17 00:00:00';
 
     public function index(Request $request)
     {
@@ -134,7 +137,7 @@ class SharingShowcaseController extends Controller
 
         // Only the reviewed event file may run with access to the signed-in session.
         if (hash('sha256', $document) === self::GALLERY_FILE_HASH) {
-            return $this->votingGallery($document, $request->user()->name);
+            return $this->votingGallery($document, $request->user()->name, $this->galleryVotingIsOpen());
         }
 
         return response()->file($disk->path(self::GALLERY_FILE), [
@@ -152,6 +155,13 @@ class SharingShowcaseController extends Controller
 
     public function setGalleryVote(Request $request): JsonResponse
     {
+        if (! $this->galleryVotingIsOpen()) {
+            return response()->json([
+                'code' => 'voting_closed',
+                'message' => 'Voting has ended.',
+            ], 410);
+        }
+
         $vote = $request->validate([
             'agent_number' => ['required', 'integer', 'min:1', 'max:'.self::GALLERY_AGENT_COUNT],
             'selected' => ['required', 'boolean'],
@@ -188,7 +198,12 @@ class SharingShowcaseController extends Controller
         return array_values($choices->all());
     }
 
-    private function votingGallery(string $document, string $accountName): Response
+    private function galleryVotingIsOpen(): bool
+    {
+        return now()->isBefore(Carbon::parse(self::GALLERY_VOTING_CLOSES_AT, config('app.timezone')));
+    }
+
+    private function votingGallery(string $document, string $accountName, bool $votingOpen): Response
     {
         $nonce = Str::random(32);
         $document = str_replace(
@@ -201,7 +216,10 @@ class SharingShowcaseController extends Controller
             [
                 '',
                 '<script nonce="'.$nonce.'">',
-                view('ai-plus.sharing-showcase.gallery-voting', ['nonce' => $nonce])->render().'</head>',
+                view('ai-plus.sharing-showcase.gallery-voting', [
+                    'nonce' => $nonce,
+                    'votingOpen' => $votingOpen,
+                ])->render().'</head>',
                 view('ai-plus.sharing-showcase.gallery-navigation', ['accountName' => $accountName])->render(),
             ],
             $document,

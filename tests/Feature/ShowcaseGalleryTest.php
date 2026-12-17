@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -38,13 +40,14 @@ test('the gallery follows the showcase sign-in and AI policy requirements', func
         ->assertRedirect(route('ai-plus.policy-acceptance.show'));
 });
 
-test('the private event brochure is served with voting enabled when installed', function () {
+test('the private event brochure announces that voting is closed when installed', function () {
     $file = 'showcase/agent-showcase-2026-12-16.html';
     $brochurePath = storage_path('app/private/'.$file);
     if (is_file($brochurePath) === false) {
         $this->markTestSkipped('The private brochure is installed separately from the repository.');
     }
 
+    $this->travelTo(Carbon::parse('2026-12-17 00:00:00', 'Asia/Ho_Chi_Minh'));
     Storage::fake('local')->put($file, file_get_contents($brochurePath));
     $response = $this->actingAs(User::factory()->create())
         ->get(route('ai-plus.sharing-showcase.gallery'))
@@ -53,6 +56,7 @@ test('the private event brochure is served with voting enabled when installed', 
     $html = $response->getContent();
     expect($html)->toBeString();
     expect(str_contains($html, 'showcase-gallery-voting.js'))->toBeTrue()
+        ->and(str_contains($html, 'name="gallery-voting-open" content="0"'))->toBeTrue()
         ->and(str_contains($html, "{n:10,u:'CIEC',name:['Trợ lý Thiết kế Khảo sát Trường học','School Survey Design Assistant']"))->toBeTrue()
         ->and(str_contains($html, 'cập nhật ngày 15/12/2026'))->toBeTrue()
         ->and(str_contains($html, 'updated 15 December 2026'))->toBeTrue();
@@ -71,29 +75,29 @@ test('gallery navigation links to AI+ and escapes the signed-in display name', f
         ->assertDontSee('Gallery <Guest>', false);
 });
 
-test('gallery votes are private, unique, limited to three and replaceable', function () {
+test('gallery votes cannot be changed after voting closes', function () {
+    $this->travelTo(Carbon::parse('2026-12-17 00:00:00', 'Asia/Ho_Chi_Minh'));
     $user = User::factory()->create();
     $votes = route('ai-plus.sharing-showcase.gallery.votes');
     $this->actingAs($user);
 
     $this->getJson($votes)->assertExactJson(['selected' => []]);
-    foreach ([1, 1, 2, 12] as $agent) {
-        $this->putJson($votes, ['agent_number' => $agent, 'selected' => true])->assertOk();
-    }
-    $this->getJson($votes)->assertExactJson(['selected' => [1, 2, 12]]);
-    $this->putJson($votes, ['agent_number' => 2, 'selected' => true])->assertOk();
-    $this->putJson($votes, ['agent_number' => 3, 'selected' => true])
-        ->assertConflict()->assertExactJson(['selected' => [1, 2, 12], 'code' => 'vote_limit']);
-    $this->putJson($votes, ['agent_number' => 13, 'selected' => true])
-        ->assertUnprocessable()->assertJsonValidationErrors('agent_number');
-    $this->putJson($votes, ['agent_number' => 1, 'selected' => false])
-        ->assertOk()->assertExactJson(['selected' => [2, 12]]);
-    $this->putJson($votes, ['agent_number' => 3, 'selected' => true])
-        ->assertOk()->assertExactJson(['selected' => [2, 3, 12]]);
+    $this->putJson($votes, ['agent_number' => 1, 'selected' => true])
+        ->assertStatus(410)
+        ->assertExactJson(['code' => 'voting_closed', 'message' => 'Voting has ended.']);
+    $this->getJson($votes)->assertExactJson(['selected' => []]);
+    expect(DB::table('showcase_gallery_votes')->where('user_id', $user->id)->count())->toBe(0);
+});
 
-    $this->actingAs(User::factory()->create())->getJson($votes)->assertExactJson(['selected' => []]);
-    $this->putJson($votes, ['agent_number' => 2, 'selected' => true])->assertOk();
-    $this->actingAs($user)->getJson($votes)->assertExactJson(['selected' => [2, 3, 12]]);
+test('gallery votes remain available until the voting deadline', function () {
+    $this->travelTo(Carbon::parse('2026-12-16 23:59:59', 'Asia/Ho_Chi_Minh'));
+    $user = User::factory()->create();
+    $votes = route('ai-plus.sharing-showcase.gallery.votes');
+
+    $this->actingAs($user)
+        ->putJson($votes, ['agent_number' => 1, 'selected' => true])
+        ->assertOk()
+        ->assertExactJson(['selected' => [1]]);
 });
 
 test('gallery voting requires sign-in and AI policy acceptance', function () {
@@ -109,17 +113,16 @@ test('gallery voting requires sign-in and AI policy acceptance', function () {
 
 test('only administrators can view the aggregate results for all gallery stations', function () {
     $resultsUrl = route('admin.showcases.gallery-voting-results');
-    $votesUrl = route('ai-plus.sharing-showcase.gallery.votes');
     $this->get($resultsUrl)->assertRedirect(route('login.local.form'));
 
     $first = User::factory()->create();
     $second = User::factory()->create();
     $this->actingAs($first)->get($resultsUrl)->assertForbidden();
-    foreach ([1, 12] as $agent) {
-        $this->putJson($votesUrl, ['agent_number' => $agent, 'selected' => true])->assertOk();
-    }
-    $this->actingAs($second)
-        ->putJson($votesUrl, ['agent_number' => 12, 'selected' => true])->assertOk();
+    DB::table('showcase_gallery_votes')->insert([
+        ['user_id' => $first->id, 'agent_number' => 1],
+        ['user_id' => $first->id, 'agent_number' => 12],
+        ['user_id' => $second->id, 'agent_number' => 12],
+    ]);
 
     $admin = User::factory()->create(['role' => 'admin']);
     $this->actingAs($admin)->get(route('admin.showcases.index'))->assertOk()->assertSee($resultsUrl, false);
@@ -133,9 +136,7 @@ test('only administrators can view the aggregate results for all gallery station
         ->assertDontSee($first->name)
         ->assertDontSee($second->name);
 
-    $this->actingAs($second)
-        ->putJson($votesUrl, ['agent_number' => 12, 'selected' => false])->assertOk();
     $this->actingAs($admin)->get($resultsUrl)->assertOk()
-        ->assertViewHas('totalHearts', 2)
-        ->assertViewHas('participants', 1);
+        ->assertViewHas('totalHearts', 3)
+        ->assertViewHas('participants', 2);
 });
