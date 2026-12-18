@@ -93,6 +93,7 @@ Mọi conversation, attachment, artifact và email draft thuộc về user tạo
 ### 4.6 Image Workspace
 
 - Ảnh mới dùng kích thước tự động theo prompt; khi chỉnh sửa, dùng tỷ lệ khung hình của ảnh tham chiếu đầu tiên. Ảnh kết quả hiển thị theo tỷ lệ tự nhiên.
+- Bấm ảnh kết quả để mở cửa sổ xem lớn. Có thể chuyển sang kích thước gốc và cuộn để xem ảnh lớn hơn màn hình.
 - Ảnh kết quả gắn conversation, có route tải và xóa với kiểm tra owner.
 
 ### 4.7 School Knowledge và an toàn sử dụng

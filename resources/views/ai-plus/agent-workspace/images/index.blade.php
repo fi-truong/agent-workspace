@@ -34,9 +34,33 @@ window.__IMAGE_CONVERSATION_ID__ = @json($activeConversationId);
     <section class="image-results" id="image-results" aria-live="polite">
       <div class="image-empty" id="image-empty"><h2>Create an image</h2><p>Describe the scene, style, subject, colours, and composition you want. Each request creates one image.</p><div class="image-prompt-examples"><button type="button">A warm illustration of students collaborating in a modern library</button><button type="button">Minimal poster for an AI workshop, navy and gold, no text</button></div></div>
     </section>
-    <form class="image-composer" id="image-generation-form"><div class="image-composer-label"><label for="image-prompt">Describe the image you want to create or change</label><button type="button" id="image-start-new">Start new image</button></div><div id="image-active-source" class="image-active-source" hidden></div><div id="image-reference-previews" class="image-reference-previews" hidden></div><div class="image-composer-row"><textarea id="image-prompt" rows="2" maxlength="1000" placeholder="e.g. Change the background to a modern classroom, keeping the person and composition"></textarea><select id="image-model-select" aria-label="Image model">@foreach($imageModels as $id => $model)<option value="{{ $id }}" data-supports-edits="{{ $model['supports_edits'] ? 'true' : 'false' }}" {{ $defaultImageModel === $id ? 'selected' : '' }}>{{ $model['label'] }} — {{ $model['supports_edits'] ? 'Precise' : 'Fast' }}</option>@endforeach</select><button type="button" class="image-attach-button" id="image-reference-trigger" title="Add reference images">@include('partials.lsts-ai-icon', ['name' => 'attach']) <span>Add image</span></button><button type="submit" id="image-generate-submit">Generate image <span>→</span></button></div><input type="file" id="image-reference-input" accept="image/png,image/jpeg,image/webp" multiple hidden><p id="image-model-hint">Choose Flare for speed or Sunburst for precise edits. Paste an image or choose PNG, JPEG, or WebP images.</p></form>
+    <form class="image-composer" id="image-generation-form">
+      <div id="image-active-source" class="image-active-source" hidden></div>
+      <div id="image-reference-previews" class="image-reference-previews" hidden></div>
+      <textarea id="image-prompt" rows="1" maxlength="1000" aria-label="Describe an image to create or edit" placeholder="Describe an image to create…"></textarea>
+      <div class="image-composer-row">
+        <button type="button" id="image-start-new">Start new image</button>
+        <select id="image-model-select" aria-label="Image model">
+          @foreach($imageModels as $id => $model)
+          <option value="{{ $id }}" data-supports-edits="{{ $model['supports_edits'] ? 'true' : 'false' }}" {{ $defaultImageModel === $id ? 'selected' : '' }}>{{ $model['label'] }} — {{ $model['supports_edits'] ? 'Precise' : 'Fast' }}</option>
+          @endforeach
+        </select>
+        <button type="button" class="image-attach-button" id="image-reference-trigger" title="Add or paste PNG, JPEG, or WebP reference images">@include('partials.lsts-ai-icon', ['name' => 'attach']) <span>Add image</span></button>
+        <button type="submit" id="image-generate-submit">Generate image <span>→</span></button>
+      </div>
+      <input type="file" id="image-reference-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+    </form>
   </main>
 </div>
+<dialog class="image-preview" id="image-preview" aria-label="Generated image preview">
+  <div class="image-preview-toolbar">
+    <button type="button" id="image-preview-size" aria-pressed="false">Actual size</button>
+    <form method="dialog"><button type="submit" autofocus aria-label="Close image preview">Close</button></form>
+  </div>
+  <div class="image-preview-stage" id="image-preview-stage" tabindex="0" aria-label="Image viewing area">
+    <img id="image-preview-original" alt="">
+  </div>
+</dialog>
 @endsection
 
 @push('styles')

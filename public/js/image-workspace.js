@@ -8,9 +8,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const referenceTrigger = document.getElementById('image-reference-trigger');
   const referencePreviews = document.getElementById('image-reference-previews');
   const modelSelect = document.getElementById('image-model-select');
-  const modelHint = document.getElementById('image-model-hint');
   const activeSourceBox = document.getElementById('image-active-source');
   const startNewButton = document.getElementById('image-start-new');
+  const preview = document.getElementById('image-preview');
+  const previewImage = document.getElementById('image-preview-original');
+  const previewStage = document.getElementById('image-preview-stage');
+  const previewSize = document.getElementById('image-preview-size');
   const workspace = document.querySelector('.image-workspace');
   const sidebar = document.querySelector('.image-sidebar');
   const workspaceResizer = document.querySelector('.image-workspace-resizer');
@@ -96,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function resizePromptInput() {
     promptInput.style.height = 'auto';
-    promptInput.style.height = `${Math.min(promptInput.scrollHeight, 400)}px`;
+    promptInput.style.height = `${promptInput.scrollHeight + promptInput.offsetHeight - promptInput.clientHeight}px`;
   }
 
   promptInput.addEventListener('input', resizePromptInput);
@@ -106,6 +109,28 @@ document.addEventListener('DOMContentLoaded', () => {
   function scrollResultsToLatest() {
     results.scrollTop = results.scrollHeight;
   }
+
+  let previewOpener = null;
+
+  function setActualSize(actualSize) {
+    previewStage.classList.toggle('is-actual-size', actualSize);
+    previewSize.setAttribute('aria-pressed', String(actualSize));
+    previewStage.scrollTo(0, 0);
+  }
+
+  previewSize?.addEventListener('click', () => {
+    setActualSize(previewSize.getAttribute('aria-pressed') !== 'true');
+  });
+  preview?.addEventListener('click', (event) => {
+    if (event.target === preview) {
+      preview.close();
+    }
+  });
+  preview?.addEventListener('close', () => {
+    previewImage.removeAttribute('src');
+    previewOpener?.focus({preventScroll: true});
+    previewOpener = null;
+  });
 
   function appendImage({url, prompt, messageId, downloadUrl, isLatest = false}) {
     if (empty) empty.remove();
@@ -122,7 +147,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const image = document.createElement('img');
     image.src = url;
     image.alt = prompt || 'Generated image';
-    image.loading = 'lazy';
+    if (!isLatest) {
+      image.loading = 'lazy';
+    }
+
+    const openPreview = document.createElement('button');
+    openPreview.type = 'button';
+    openPreview.className = 'generated-image-preview';
+    openPreview.setAttribute('aria-label', 'View full image');
+    openPreview.setAttribute('aria-haspopup', 'dialog');
+    openPreview.append(image);
+    openPreview.addEventListener('click', () => {
+      previewOpener = openPreview;
+      previewImage.src = image.currentSrc || image.src;
+      previewImage.alt = image.alt;
+      setActualSize(false);
+      preview.showModal();
+    });
     const actions = document.createElement('div');
     actions.className = 'generated-image-actions';
     const download = document.createElement('a');
@@ -144,11 +185,23 @@ document.addEventListener('DOMContentLoaded', () => {
     remove.textContent = 'Delete';
     remove.addEventListener('click', () => deleteImage(card, messageId, remove));
     actions.append(download, copy, edit, remove);
-    card.append(image, actions);
+    card.append(openPreview, actions);
     assistantMessage.append(card);
     turn.append(userMessage, assistantMessage);
     results.append(turn);
-    if (isLatest) setActiveSource({messageId, url, prompt}, false);
+
+    if (isLatest) {
+      setActiveSource({messageId, url, prompt}, false);
+
+      if (!image.complete) {
+        image.addEventListener('load', () => {
+          if (card.classList.contains('is-active-source') && results.lastElementChild === turn) {
+            scrollResultsToLatest();
+          }
+        }, {once: true});
+      }
+    }
+
     scrollResultsToLatest();
   }
 
@@ -162,17 +215,16 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.generated-image-card.is-active-source').forEach((card) => card.classList.remove('is-active-source'));
     document.querySelector(`.generated-image-card[data-message-id="${source.messageId}"]`)?.classList.add('is-active-source');
     activeSourceBox.hidden = false;
-    activeSourceBox.style.display = 'flex';
     activeSourceBox.innerHTML = '';
     const image = document.createElement('img');
     image.src = source.url;
-    image.alt = 'Active image version';
+    image.alt = '';
     const text = document.createElement('span');
-    text.textContent = 'Editing selected image version with Sunburst';
+    text.textContent = 'Editing image';
     const clear = document.createElement('button');
     clear.type = 'button';
-    clear.textContent = 'Change';
-    clear.title = 'Choose a different image or start new';
+    clear.textContent = 'Clear';
+    clear.setAttribute('aria-label', 'Clear selected image');
     clear.addEventListener('click', clearActiveSource);
     activeSourceBox.append(image, text, clear);
     syncModelForReferences();
@@ -183,7 +235,6 @@ document.addEventListener('DOMContentLoaded', () => {
     activeSource = null;
     if (activeSourceBox) {
       activeSourceBox.hidden = true;
-      activeSourceBox.style.display = 'none';
       activeSourceBox.replaceChildren();
     }
     document.querySelectorAll('.generated-image-card.is-active-source').forEach((card) => card.classList.remove('is-active-source'));
@@ -302,16 +353,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function syncModelForReferences() {
+    promptInput.placeholder = activeSource ? 'Describe what to change…' : 'Describe an image to create…';
     if (!modelSelect) return;
     const hasReferences = referenceImages.length > 0 || activeSource !== null;
     const sunburst = [...modelSelect.options].find((option) => option.dataset.supportsEdits === 'true');
     if (hasReferences && sunburst) {
       modelSelect.value = sunburst.value;
       modelSelect.disabled = true;
-      if (modelHint) modelHint.textContent = activeSource ? 'Sunburst is selected to refine the active image version. Start a new image to use a different model.' : 'Sunburst is selected for precise editing with your reference images. Remove all references to choose a different model.';
     } else {
       modelSelect.disabled = false;
-      if (modelHint) modelHint.textContent = 'Choose Flare for speed or Sunburst for precise edits. Paste an image or choose PNG, JPEG, or WebP images.';
     }
   }
 

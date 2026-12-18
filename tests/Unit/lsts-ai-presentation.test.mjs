@@ -35,6 +35,13 @@ const styles = (markup) =>
     [...markup.matchAll(/<style>([\s\S]*?)<\/style>/g)]
         .map((match) => match[1])
         .join('\n');
+const imageComposer = imageView
+    .match(/<form class="image-composer"[\s\S]+?<\/form>/)[0]
+    .replace(
+        /@foreach[\s\S]+?@endforeach/,
+        '<option data-supports-edits="false">Flare — Fast</option><option data-supports-edits="true">Sunburst — Precise</option>',
+    )
+    .replace(/@include\([^\n]+?\) /, '');
 
 async function pageFor(t, width) {
     const browser = await chromium.launch({ headless: true });
@@ -413,10 +420,9 @@ test('keeps Image Studio history available on mobile and the theme picker clear 
             '</style>' +
             '<body class="lsts-ai-ui lsts-ai-image"><header class="ai-plus-topbar">LSTS AI+</header>' +
             '<div class="image-workspace"><aside class="image-sidebar"><div class="image-history">Image history</div></aside>' +
-            '<main class="image-main"><section class="image-results"></section><form class="image-composer">' +
-            '<div class="image-composer-row"><textarea></textarea><select><option>Flare</option></select>' +
-            '<button class="image-attach-button">Add image</button><button id="image-generate-submit">Generate image</button>' +
-            '</div></form></main></div><div class="theme-switcher"><button class="theme-swatch">Mint</button></div></body>',
+            '<main class="image-main"><section class="image-results"></section>' +
+            imageComposer +
+            '</main></div><div class="theme-switcher"><button class="theme-swatch">Mint</button></div></body>',
     );
 
     for (const width of [1440, 390, 320]) {
@@ -426,12 +432,80 @@ test('keeps Image Studio history available on mobile and the theme picker clear 
             .boundingBox();
         const themes = await page.locator('.theme-switcher').boundingBox();
         assert.ok(action.x + action.width < themes.x);
-        const prompt = await page
-            .locator('.image-composer-row textarea')
-            .boundingBox();
+        const prompt = await page.locator('#image-prompt').boundingBox();
         assert.ok(prompt.y + prompt.height <= action.y);
+        const composer = await page.locator('.image-composer').boundingBox();
+        assert.ok(
+            composer.height <= (width > 760 ? 120 : 164),
+            `${width}px viewport has a ${composer.height}px composer`,
+        );
         assert.equal(await page.locator('.image-history').isVisible(), true);
     }
+});
+
+test('opens a generated image at viewport and original size, with keyboard dismissal', async (t) => {
+    const page = await pageFor(t, 1440);
+    const imageUrl = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1800;
+        canvas.height = 1200;
+
+        return canvas.toDataURL();
+    });
+    const entries = [
+        {
+            content: `![Image](${imageUrl})`,
+            prompt: 'Illustrated campus',
+            message_id: 42,
+            is_latest: true,
+        },
+    ];
+    const dialog = imageView.match(
+        /<dialog class="image-preview"[\s\S]+?<\/dialog>/,
+    )[0];
+    await page.setContent(`
+        <style>${base}${image}${presentation}${workspace}body{margin:0;}</style>
+        <body class="lsts-ai-ui lsts-ai-image">
+        <div class="image-workspace"><main class="image-main">
+        <section class="image-results" id="image-results"></section>
+        ${imageComposer}</main></div>${dialog}
+        <script>window.__IMAGE_INITIAL_RESULTS__ = ${JSON.stringify(entries)};${imageScript}</script></body>
+    `);
+
+    const opener = page.getByRole('button', { name: 'View full image' });
+    const preview = page.getByRole('dialog', {
+        name: 'Generated image preview',
+    });
+    const original = preview.getByRole('img', { name: 'Illustrated campus' });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await original.waitFor({ state: 'visible' });
+    assert.equal(await original.getAttribute('src'), imageUrl);
+    const fitted = await original.boundingBox();
+    assert.ok(fitted.width > (await opener.boundingBox()).width);
+    assert.ok(fitted.height < 740);
+
+    const actualSize = preview.getByRole('button', { name: 'Actual size' });
+    await actualSize.click();
+    assert.equal(await actualSize.getAttribute('aria-pressed'), 'true');
+    assert.equal((await original.boundingBox()).width, 1800);
+    await page.keyboard.press('Escape');
+    await preview.waitFor({ state: 'hidden' });
+    assert.equal(
+        await opener.evaluate((button) => button === document.activeElement),
+        true,
+    );
+
+    await page.setViewportSize({ width: 390, height: 740 });
+    await opener.click();
+    assert.equal(await actualSize.getAttribute('aria-pressed'), 'false');
+    assert.ok((await original.boundingBox()).width < 390);
+    await preview.getByRole('button', { name: 'Close image preview' }).click();
+    await preview.waitFor({ state: 'hidden' });
+    assert.equal(
+        await page.getByText('Editing image', { exact: true }).isVisible(),
+        true,
+    );
 });
 
 test('lets users resize the Image Studio sidebar on desktop and hide the handle on mobile', async (t) => {
