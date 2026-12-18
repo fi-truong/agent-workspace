@@ -44,6 +44,7 @@ All conversations, attachments, artifacts and email drafts belong to the creatin
 - Agent Builder is off by default. When enabled, an administrator can limit access to a list of test accounts or open it to all active Admin, Staff, and Teacher accounts that have accepted the current AI Policy. Administrators can find test accounts by name or email and edit the list when switching access scopes. On the first turn, Builder asks one or two brief questions to clarify the scope and requests specific documents only when the task depends on them. After the user answers or chooses reasonable assumptions, Builder prepares a draft for review using GPT-6 Sol when enabled, otherwise the default model. Usage records the actual model and applies its credit multiplier. Create Agent saves it as private and reports indexing results for selected files. The draft belongs to the current session and unsaved files stay in the open tab.
 - Create, edit and delete Agents.
 - Configure name, description, system prompt and knowledge files.
+- Agent Knowledge accepts Markdown files (`.md`, UTF-8) when creating or editing an Agent and in Agent Builder. Markdown is read as text for indexing.
 - Attach an Agent to a conversation.
 - Knowledge is chunked, embedded and retrieved by relevance; a configurable keyword fallback is used when embeddings are unavailable.
 - Agents can be shared school-wide through Sharing and Showcase.

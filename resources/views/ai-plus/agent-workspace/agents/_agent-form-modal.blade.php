@@ -59,7 +59,7 @@
         <div class="form-group">
           <label for="knowledge">Knowledge</label>
           <div class="knowledge-dropzone" id="knowledge-dropzone">
-            <input type="file" id="knowledge" name="knowledge[]" multiple accept=".txt,.csv,.html,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp" hidden>
+            <input type="file" id="knowledge" name="knowledge[]" multiple accept="{{ collect(\App\Services\KnowledgeService::ALLOWED_EXTENSIONS)->map(fn ($extension) => '.'.$extension)->implode(',') }}" hidden>
             <div class="knowledge-dropzone-inner">
               <div class="knowledge-dropzone-title">Drag & drop files here</div>
               <div class="knowledge-dropzone-sub">or click to select</div>
@@ -67,7 +67,7 @@
           </div>
           <div class="knowledge-file-chips" id="knowledge-file-chips" aria-live="polite"></div>
           <div class="knowledge-saved-list" id="knowledge-saved-list" aria-live="polite"></div>
-          <small class="form-hint">Upload documents (HTML, PDF, DOCX, XLSX, TXT, CSV…) or images (JPG, PNG, GIF, WebP). Text in images is read with OCR and added to the agent’s Knowledge. The server may enforce its own upload limits.</small>
+          <small class="form-hint">Upload documents (HTML, PDF, DOCX, XLSX, TXT, CSV, Markdown .md…) or images (JPG, PNG, GIF, WebP). Text in images is read with OCR and added to the agent’s Knowledge. The server may enforce its own upload limits.</small>
           <div class="form-hint" id="knowledge-limit-status" aria-live="polite"></div>
         </div>
         <fieldset class="form-group agent-connections-field" id="agent-connections-field" hidden>

@@ -143,7 +143,7 @@ it('only lets administrators search active, eligible testers by name or email', 
     $this->getJson($search('%_'))->assertOk()->assertJsonCount(0, 'users');
 });
 
-it('asks for a file then prepares and saves a private Agent from one conversation and resubmits safely', function () {
+it('asks for a file then prepares and saves a private Agent from one conversation and resubmits safely', function (string $extension) {
     $tester = User::factory()->create(['role' => 'staff']);
     enableBuilderFor($tester);
     Storage::fake('knowledge');
@@ -179,9 +179,10 @@ it('asks for a file then prepares and saves a private Agent from one conversatio
     $this->postJson(route('ai-plus.agent-builder.reply'), [
         'flow' => $flow, 'started' => false, 'file_count' => 0, 'message' => 'I want an Agent that explains the staff leave policy.',
     ])->assertOk()->assertJsonPath('draft', null)->assertSee('attach the approved');
-    $bytes = 'UNDERLYING_FILE_CONTENT Staff request leave using the standard form.';
+    $filename = 'leave-policy.'.$extension;
+    $bytes = "# Leave policy\n\nUNDERLYING_FILE_CONTENT Staff request leave using the standard form.";
     $response = $this->post(route('ai-plus.agent-builder.reply'), [
-        'flow' => $flow, 'started' => true, 'file_count' => 1, 'knowledge' => [UploadedFile::fake()->createWithContent('leave-policy.txt', $bytes)],
+        'flow' => $flow, 'started' => true, 'file_count' => 1, 'knowledge' => [UploadedFile::fake()->createWithContent($filename, $bytes)->mimeType('text/plain')],
     ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('draft.title', $draft['title'])->assertJsonPath('draft.category_label', 'HR & Staff Support');
 
     $revision = $response->json('revision');
@@ -189,7 +190,7 @@ it('asks for a file then prepares and saves a private Agent from one conversatio
     expect(Agent::count())->toBe(0);
     $this->postJson(route('ai-plus.agent-builder.create'), ['revision' => (string) Str::uuid()])->assertConflict();
     $this->post(route('ai-plus.agent-builder.create'), [
-        'revision' => $revision, 'knowledge' => [$fileId => UploadedFile::fake()->createWithContent('leave-policy.txt', 'tampered')],
+        'revision' => $revision, 'knowledge' => [$fileId => UploadedFile::fake()->createWithContent($filename, 'tampered')],
     ], ['Accept' => 'application/json'])->assertUnprocessable();
     expect(Agent::count())->toBe(0);
 
@@ -197,7 +198,7 @@ it('asks for a file then prepares and saves a private Agent from one conversatio
         'revision' => $revision,
         'is_shared' => true,
         'title' => 'Injected',
-        'knowledge' => [$fileId => UploadedFile::fake()->createWithContent('leave-policy.txt', $bytes)],
+        'knowledge' => [$fileId => UploadedFile::fake()->createWithContent($filename, $bytes)->mimeType('text/plain')],
     ], ['Accept' => 'application/json']);
 
     $create()->assertCreated()->assertJsonPath('knowledge.0.indexed', true);
@@ -208,7 +209,7 @@ it('asks for a file then prepares and saves a private Agent from one conversatio
         ->and((bool) $agent->is_shared)->toBeFalse()
         ->and(KnowledgeChunk::where('agent_id', $agent->id)->exists())->toBeTrue()
         ->and(UsageLog::where('activity_title', 'Agent Builder')->count())->toBe(2);
-});
+})->with(['plain text' => 'txt', 'Markdown' => 'md']);
 
 it('asks a discovery question before drafting and rejects invented Knowledge references on revision', function () {
     $tester = User::factory()->create(['role' => 'staff']);

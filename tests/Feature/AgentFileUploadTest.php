@@ -2,6 +2,7 @@
 
 use App\Models\Agent;
 use App\Models\User;
+use App\Services\KnowledgeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -86,6 +87,48 @@ it('accepts an HTML file as Agent Knowledge', function () {
     expect(Agent::first()->knowledge_files[0]['original_name'])->toBe('saved-page.html');
 });
 
+it('indexes and retrieves Markdown Knowledge when creating and updating an Agent', function () {
+    config(['openai.rag_embeddings_enabled' => false]);
+    $document = "# Quy trình triển lãm\n\n- Nhận tài liệu tại phòng Sao Mai.";
+    $payload = ['category_group' => 'teaching', 'category' => 'lesson_planning', 'title' => 'Markdown Knowledge Agent'];
+    $agentsUrl = '/ai-plus/agent-workspace/agents';
+    $headers = ['Accept' => 'application/json'];
+
+    $this->post($agentsUrl, $payload + [
+        'knowledge' => [UploadedFile::fake()->createWithContent('trien-lam.md', $document)->mimeType('text/plain')],
+    ], $headers)->assertCreated();
+
+    $agent = Agent::sole();
+    $path = $agent->knowledge_files[0]['path'];
+    expect($path)->toEndWith('.md');
+    Storage::disk('knowledge')->assertExists($path);
+    $knowledge = app(KnowledgeService::class);
+    $context = $knowledge->retrieveContextResult($agent, 'triển lãm');
+    expect($context['context'])->toContain('trien-lam.md', $document);
+
+    $revised = "# Quy trình triển lãm\n\n- Nhận tài liệu tại phòng Sao Hôm.";
+    $this->put($agentsUrl.'/'.$agent->id, $payload + [
+        'knowledge_remove' => [$path],
+        'knowledge' => [UploadedFile::fake()->createWithContent('trien-lam-moi.md', $revised)->mimeType('text/markdown')],
+    ], $headers)->assertOk();
+
+    Storage::disk('knowledge')->assertMissing($path);
+    $context = $knowledge->retrieveContextResult($agent->refresh(), 'triển lãm');
+    expect($context['context'])->toContain('trien-lam-moi.md', $revised)->not->toContain('Sao Mai');
+});
+
+it('rejects uploads that are not UTF-8 text even if named Markdown', function (string $content, string $mime) {
+    $this->post('/ai-plus/agent-workspace/agents', [
+        'category_group' => 'teaching',
+        'category' => 'lesson_planning',
+        'title' => 'Invalid Markdown Agent',
+        'knowledge' => [UploadedFile::fake()->createWithContent('invalid.md', $content)->mimeType($mime)],
+    ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('knowledge.0');
+})->with([
+    'PDF renamed as Markdown' => ['%PDF-1.7', 'application/pdf'],
+    'invalid UTF-8' => ["# Caf\xE9", 'text/plain'],
+]);
+
 it('accepts a valid DOCX Knowledge file when PHP identifies its MIME as ZIP', function () {
     $path = tempnam(sys_get_temp_dir(), 'ai-plus-docx-');
     $word = new PhpWord;
@@ -146,7 +189,7 @@ it('does not render application-defined Agent Knowledge file limits', function (
 it('shows every supported Knowledge extension in the file picker', function () {
     $this->get('/ai-plus/agent-workspace/agents')
         ->assertOk()
-        ->assertSee('accept=".txt,.csv,.html,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp"', false);
+        ->assertSee('accept=".txt,.csv,.md,.html,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp"', false);
 });
 
 it('accepts Agent Knowledge files larger than the previous client-side five MB limit', function () {

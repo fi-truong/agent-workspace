@@ -26,7 +26,7 @@ use ZipArchive;
 class KnowledgeService
 {
     // Giữ nguyên ảnh + csv (đã thêm trước đó) — KHÔNG bỏ.
-    public const ALLOWED_EXTENSIONS = ['txt', 'csv', 'html', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg', 'gif', 'webp'];
+    public const ALLOWED_EXTENSIONS = ['txt', 'csv', 'md', 'html', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg', 'gif', 'webp'];
 
     /**
      * File types accepted as direct attachments in a chat message.
@@ -73,7 +73,10 @@ class KnowledgeService
             }
 
             $relativeDir = $userId.'/'.$agentId;
-            $storedPath = $file->store($relativeDir, 'knowledge');
+            // Fileinfo may identify Markdown as plain text or HTML. Preserve .md for extraction.
+            $storedPath = $extension === 'md'
+                ? $file->storeAs($relativeDir, Str::random(40).'.md', 'knowledge')
+                : $file->store($relativeDir, 'knowledge');
 
             if ($storedPath === false) {
                 Log::warning('Failed to store knowledge file', [
@@ -600,6 +603,7 @@ class KnowledgeService
         try {
             return match ($extension) {
                 'txt', 'csv' => $disk->get($path) ?: '',
+                'md' => $this->sourceCodeForPiiScan($disk->get($path) ?? ''),
                 // Agent Knowledge treats HTML as source so the agent can answer
                 // code-editing questions without ever executing the document.
                 'html' => $this->htmlSourceForCode($disk->get($path) ?: ''),
@@ -637,6 +641,10 @@ class KnowledgeService
 
     public function previewKnowledgeText(string $binary, string $extension): string
     {
+        if ($extension === 'md') {
+            return $this->sourceCodeForPiiScan($binary);
+        }
+
         if (in_array($extension, self::OCR_IMAGE_EXTENSIONS, true)) {
             return $this->ocrImage($binary, $extension, 'Agent Builder preview');
         }
@@ -1506,6 +1514,16 @@ class KnowledgeService
         $extension = strtolower($file->getClientOriginalExtension());
         if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
             return false;
+        }
+
+        if ($extension === 'md') {
+            if (! in_array($file->getMimeType(), ['text/plain', 'text/markdown', 'text/x-markdown', 'text/html'], true)) {
+                return false;
+            }
+
+            $content = $file->get();
+
+            return is_string($content) && mb_check_encoding($content, 'UTF-8') && ! str_contains($content, "\0");
         }
 
         if (in_array($file->guessExtension(), self::ALLOWED_EXTENSIONS, true)) {
