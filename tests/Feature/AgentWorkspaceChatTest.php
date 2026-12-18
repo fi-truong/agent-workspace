@@ -1140,6 +1140,44 @@ it('keeps file-request acknowledgements hidden until the downloadable file is re
         ->and(Message::where('role', 'assistant')->sole()->content)->toContain('/ai-plus/artifacts/'.$artifact->id.'/download');
 });
 
+it('includes evidence from both files when comparing attachments in the same turn', function (int $firstRepeats, int $secondRepeats, bool $partial) {
+    config(['openai.api_key' => 'sk-test', 'openai.rag_embeddings_enabled' => false]);
+    Http::swap(new Factory);
+    Http::fake(['https://api.openai.com/*' => Http::response([
+        'choices' => [['message' => ['content' => 'Comparing the supplied extracts.']]],
+        'usage' => ['prompt_tokens' => 40, 'completion_tokens' => 8],
+        'model' => 'gpt-6-luna',
+    ])]);
+
+    $intro = 'Workbook source paragraph. ';
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'So sánh hai tài liệu này.',
+        'documents' => [
+            ['name' => 'first.txt', 'data_url' => 'data:text/plain;base64,'.base64_encode('ORIGINAL_HEADER '.str_repeat($intro, $firstRepeats).' ORIGINAL_END')],
+            ['name' => 'second.txt', 'data_url' => 'data:text/plain;base64,'.base64_encode('REVISED_HEADER '.str_repeat($intro, $secondRepeats).' REVISED_END')],
+        ],
+    ])->assertOk();
+
+    $context = Message::where('role', 'user')->sole()->internal_context;
+    expect($context)->toContain('first.txt', 'ORIGINAL_HEADER', 'second.txt', 'REVISED_HEADER');
+    if ($partial) {
+        expect(substr_count($context, 'Chỉ một phần nội dung của tệp'))->toBe(2)
+            ->and($context)->toContain('[FULL DOCUMENT CONTEXT TRUNCATED:');
+    } else {
+        expect($context)->toContain('ORIGINAL_END', 'REVISED_END')
+            ->not->toContain('[FULL DOCUMENT CONTEXT TRUNCATED:');
+    }
+
+    Http::assertSent(function (Request $request): bool {
+        return collect($request['messages'])->contains(fn (array $message): bool => $message['role'] === 'user'
+            && str_contains($message['content'], 'ORIGINAL_HEADER')
+            && str_contains($message['content'], 'REVISED_HEADER'));
+    });
+})->with([
+    'both fit within the shared budget' => [800, 25, false],
+    'both exceed the shared budget' => [1300, 1250, true],
+]);
+
 it('does not create a purported complete artifact when the attached source exceeds the full-document limit', function () {
     config(['openai.api_key' => 'sk-test', 'openai.rag_embeddings_enabled' => false]);
     $sourceText = str_repeat('Academic calendar event and organizer details. ', 900);

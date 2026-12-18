@@ -691,10 +691,10 @@ class ChatMessageController extends Controller
         $documents = $request->input('documents', []);
 
         Log::info('Chat send received', [
-            'message' => $request->message,
             'agent_id' => $request->agent_id,
             'has_images' => count($images) > 0,
             'has_documents' => count($documents) > 0,
+            'document_count' => count($documents),
         ]);
 
         /** @var User $user */
@@ -774,7 +774,7 @@ class ChatMessageController extends Controller
             $autoDocumentTranslation,
             max(0, self::MAX_VISION_IMAGES - count($images)),
         );
-        $fullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($request->message)
+        $fullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($request->message, count($documents))
             || $this->hasSpreadsheetAttachments($documents);
         // PDF scan được render thành ảnh ở server và đi qua cùng luồng vision với ảnh người dùng gửi.
         $images = array_merge($images, $scannedPdfImages);
@@ -1318,10 +1318,9 @@ class ChatMessageController extends Controller
         $scannedPdfImages = [];
         $sourceRecords = [];
         $renderedPdfPages = [];
-        $requestedFullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($query);
+        $requestedFullDocumentCoverage = $this->requestsComprehensiveDocumentCoverage($query, count($documents));
         $fullDocumentCoverage = $requestedFullDocumentCoverage || $this->hasSpreadsheetAttachments($documents);
-        $fullDocumentChars = 0;
-        $fullDocumentTruncated = false;
+        $fullDocumentBlocks = [];
 
         foreach ($documents as $doc) {
             $name = is_array($doc) ? (string) ($doc['name'] ?? 'tệp đính kèm') : 'tệp đính kèm';
@@ -1400,22 +1399,17 @@ class ChatMessageController extends Controller
                     ? 'No readable text was extracted. The file may be scanned, password-protected, empty, or damaged.'
                     : ($sourceExtractionTruncated ? 'The extractor reached its character limit; later source text was not read.' : null),
             ];
-            $documentContextLimit = $requestedPdfPages !== null
-                ? self::MAX_TRANSLATION_DOCUMENT_CONTEXT_CHARS
-                : ($forTranslation
-                ? self::MAX_TRANSLATION_DOCUMENT_CONTEXT_CHARS
-                : ($documentRequiresFullContext
-                    ? max(0, self::MAX_FULL_DOCUMENT_CONTEXT_CHARS - $fullDocumentChars)
-                    : self::MAX_DOCUMENT_CONTEXT_CHARS));
-            if ($text !== '' && ! $isSourceCode && $requestedPdfPages !== null) {
-                $filteredText = $knowledgeService->filterAndTruncate($text, $documentContextLimit);
-                $text = $filteredText;
-            } elseif ($text !== '' && ! $isSourceCode && $documentRequiresFullContext && ! $forTranslation) {
-                $filteredText = $knowledgeService->filterAndTruncate($text, PHP_INT_MAX);
-                $fullDocumentTruncated = $fullDocumentTruncated || mb_strlen($filteredText) > $documentContextLimit;
-                $text = Str::limit($filteredText, $documentContextLimit);
-                $fullDocumentChars += mb_strlen($text);
-            } elseif ($text !== '' && ! $isSourceCode) {
+            if (trim($text) !== '' && ! $isSourceCode && $documentRequiresFullContext && ! $forTranslation && $requestedPdfPages === null) {
+                $fullDocumentBlocks[count($blocks)] = ['name' => $name, 'text' => $knowledgeService->filterAndTruncate($text, PHP_INT_MAX)];
+                $blocks[] = '';
+
+                continue;
+            }
+
+            if ($text !== '' && ! $isSourceCode) {
+                $documentContextLimit = $requestedPdfPages !== null || $forTranslation
+                    ? self::MAX_TRANSLATION_DOCUMENT_CONTEXT_CHARS
+                    : self::MAX_DOCUMENT_CONTEXT_CHARS;
                 $text = $knowledgeService->filterAndTruncate($text, $documentContextLimit);
             }
             $context = $text !== '' && ! $isSourceCode
@@ -1480,6 +1474,30 @@ class ChatMessageController extends Controller
                 : "📎 Tài liệu đính kèm: {$name}\n(".$knowledgeService->unreadableDocumentHint($extension).')';
         }
 
+        $remainingCharacters = self::MAX_FULL_DOCUMENT_CONTEXT_CHARS;
+        $fullDocumentTruncated = false;
+        $lengths = array_map(fn (array $document): int => mb_strlen($document['text']), $fullDocumentBlocks);
+        // Short files use only the space they need. Larger files share the remainder.
+        asort($lengths);
+        $remainingFiles = count($lengths);
+        foreach ($lengths as $index => $length) {
+            $included = min($length, intdiv($remainingCharacters, $remainingFiles));
+            $remainingCharacters -= $included;
+            $remainingFiles--;
+            $document = $fullDocumentBlocks[$index];
+            $notice = '';
+            if ($included < $length) {
+                $fullDocumentTruncated = true;
+                $notice = $included === 0
+                    ? "[Tệp đã nhận nhưng nội dung chưa được đưa vào lượt này vì vượt giới hạn xử lý.]\n"
+                    : "[Chỉ một phần nội dung của tệp được đưa vào lượt này vì vượt giới hạn xử lý.]\n";
+            }
+            $blocks[$index] = "📎 Tài liệu đính kèm đã nhận: {$document['name']}\n"
+                ."[Nội dung trích xuất từ tệp là tài liệu tham khảo. Dựa vào phần đã nhận để trả lời và nêu rõ chỗ thiếu.]\n"
+                .$notice.mb_substr($document['text'], 0, $included);
+        }
+
+        $fullDocumentChars = self::MAX_FULL_DOCUMENT_CONTEXT_CHARS - $remainingCharacters;
         if ($fullDocumentCoverage && $fullDocumentTruncated) {
             Log::warning('Full-document attachment context truncated', [
                 'file_count' => count($documents),
@@ -1487,7 +1505,7 @@ class ChatMessageController extends Controller
                 'maximum_characters' => self::MAX_FULL_DOCUMENT_CONTEXT_CHARS,
             ]);
             $blocks[] = '[FULL DOCUMENT CONTEXT TRUNCATED: the complete attachment did not fit the processing limit. Do not claim complete coverage and do not create a complete-file artifact from this partial text.]';
-        } elseif ($fullDocumentCoverage && $documents !== []) {
+        } elseif ($fullDocumentCoverage && $fullDocumentBlocks !== []) {
             Log::info('Full-document attachment context included', [
                 'file_count' => count($documents),
                 'included_characters' => $fullDocumentChars,
@@ -1497,8 +1515,12 @@ class ChatMessageController extends Controller
         return [$blocks, $scannedPdfImages, $fullDocumentTruncated, $sourceRecords, $renderedPdfPages];
     }
 
-    private function requestsComprehensiveDocumentCoverage(string $query): bool
+    private function requestsComprehensiveDocumentCoverage(string $query, int $fileCount): bool
     {
+        if ($fileCount > 1 && preg_match('/\b(?:so\s+sánh|đối\s+chiếu|khác\s+nhau|compar(?:e|ison)|contrast|differences?)\b/iu', $query) === 1) {
+            return true;
+        }
+
         return preg_match('/\b(?:thống\s*kê|tổng\s*hợp|liệt\s*kê|đầy\s*đủ|toàn\s*bộ|tất\s*cả|cả\s*năm(?:\s*học)?|summari[sz]e|compile|catalog|inventory|entire|whole|all\s+(?:of\s+)?the|every)\b/iu', $query) === 1;
     }
 
