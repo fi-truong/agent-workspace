@@ -14,6 +14,7 @@ use App\Services\AgentOrchestrationService;
 use App\Services\AgentSharingService;
 use App\Services\ArtifactService;
 use App\Services\ChatCompletionService;
+use App\Services\ChatHistoryContext;
 use App\Services\ChatModelService;
 use App\Services\ChatPerformance;
 use App\Services\ChatResponseContinuationService;
@@ -42,8 +43,6 @@ class ChatMessageController extends Controller
     use AuthorizesRequests;
 
     public const CHAT_HISTORY_LIMIT = 20;
-
-    public const MAX_MESSAGE_CHARS = 4000;
 
     public const MAX_CURRENT_TURN_CHARS = 40000;
 
@@ -160,6 +159,9 @@ class ChatMessageController extends Controller
         $completion['content'] = $this->appendOutputLinks($completion['content'], $actions);
         $completion['content'] = $this->prependAgentKnowledgeScopeNotice($completion['content'], $ctx['agentKnowledgeOutOfScope'] && ! ($completion['connected_knowledge_used'] ?? false));
         $completion['content'] = $this->appendConnectedAgentNotice($completion);
+        if ($ctx['historyNotice'] !== '') {
+            $completion['content'] .= "\n\n".$ctx['historyNotice'];
+        }
         $this->persistAssistantReply($ctx['conversation'], $ctx['user'], $request, $completion, $ctx['createdNew']);
 
         return response()->json([
@@ -380,6 +382,9 @@ class ChatMessageController extends Controller
                 $completion['content'] = $this->appendOutputLinks($completion['content'], $actions);
                 $completion['content'] = $this->prependAgentKnowledgeScopeNotice($completion['content'], $ctx['agentKnowledgeOutOfScope'] && ! ($completion['connected_knowledge_used'] ?? false));
                 $completion['content'] = $this->appendConnectedAgentNotice($completion);
+                if ($ctx['historyNotice'] !== '') {
+                    $completion['content'] .= "\n\n".$ctx['historyNotice'];
+                }
                 $this->persistAssistantReply($ctx['conversation'], $ctx['user'], $request, $completion, $ctx['createdNew']);
                 $send('done', [
                     'conversation_id' => $ctx['conversation']->id,
@@ -682,7 +687,7 @@ class ChatMessageController extends Controller
     /**
      * Chuẩn bị conversation + history + system prompt — logic dùng chung cho store() và stream().
      *
-     * @return array{conversation: Conversation, model: string, history: array<int, array{role: string, content: mixed}>, fileExportDraft: ?string, fileExportDraftId: ?int, fileCreationCandidate: bool, pendingFileCreation: bool, systemPrompt: ?string, user: User, createdNew: bool, userMessageId: int, safetyIdentifier: string, agentKnowledgeOutOfScope: bool, autoDocumentTranslation: bool, hasAttachedDocuments: bool, hasCurrentTurnAttachments: bool, sourceCodeToolAvailable: bool, sourceCodeTools: array<int, array<string, mixed>>, tools: array<int, array<string, mixed>>}
+     * @return array{conversation: Conversation, model: string, history: array<int, array{role: string, content: mixed}>, historyNotice: string, partialHistorySource: bool, fileExportDraft: ?string, fileExportDraftId: ?int, fileCreationCandidate: bool, pendingFileCreation: bool, systemPrompt: ?string, user: User, createdNew: bool, userMessageId: int, safetyIdentifier: string, agentKnowledgeOutOfScope: bool, autoDocumentTranslation: bool, hasAttachedDocuments: bool, hasCurrentTurnAttachments: bool, sourceCodeToolAvailable: bool, sourceCodeTools: array<int, array<string, mixed>>, tools: array<int, array<string, mixed>>}
      */
     private function prepareTurn(Request $request, KnowledgeService $knowledgeService, SchoolKnowledgeService $schoolKnowledgeService, WebPageReaderService $webPageReader, WorkUsePolicyService $workUsePolicy, ConversationSourceContextService $conversationSources, AgentConnectionService $agentConnections): array
     {
@@ -836,15 +841,12 @@ class ChatMessageController extends Controller
             ->get()
             ->reverse()
             ->values();
-        // Keep the latest uploaded document available on follow-up turns. The
-        // ordinary 4,000-character history cap previously cut this document
-        // mid-sentence, making the model think the file ended there.
-        $latestDocumentMessageId = $historyMessages
+        $latestDocumentMessage = $historyMessages
             ->filter(fn (Message $message): bool => $message->id !== $userMessage->id
                 && $message->role === 'user'
                 && $message->internal_context !== null
                 && str_contains($message->content, '📎 Tệp đính kèm:'))
-            ->last()?->id;
+            ->last();
         $fileExportDraft = null;
         if ($this->mightRequestFileCreation($request->message)) {
             foreach ($historyMessages->reverse() as $message) {
@@ -862,57 +864,9 @@ class ChatMessageController extends Controller
             $historyMessages->values()->all(),
             $userMessage->id,
         );
-        $recentAgentResults = $historyMessages->filter(fn (Message $message): bool => $message->role === 'assistant'
+        $recentAgentResultIds = $historyMessages->filter(fn (Message $message): bool => $message->role === 'assistant'
             && ConversationSourceContextService::hasStoredResults($message->internal_context))
-            ->reverse()->take(2)->values();
-        $recentAgentResultLimits = [];
-        $agentHistoryBudget = self::MAX_CURRENT_TURN_CHARS;
-        foreach ($recentAgentResults as $index => $message) {
-            $context = ConversationSourceContextService::formatResultsForHistory($message->internal_context) ?? '';
-            $needed = mb_strlen($message->content."\n\n".$context);
-            $reservedForEarlier = ($recentAgentResults->count() - $index - 1) * self::MAX_MESSAGE_CHARS;
-            $limit = min(max(self::MAX_MESSAGE_CHARS, $needed), $agentHistoryBudget - $reservedForEarlier);
-            $recentAgentResultLimits[$message->id] = $limit;
-            $agentHistoryBudget -= $limit;
-        }
-        $history = $historyMessages
-            ->map(function (Message $m) use ($userMessage, $latestDocumentMessageId, $fileExportDraft, $recentAgentResultLimits): array {
-                if ($m->id === $fileExportDraft?->id && mb_strlen($m->content) <= self::MAX_CURRENT_TURN_CHARS) {
-                    return ['role' => $m->role, 'content' => $m->content];
-                }
-                $isRecentAgentResult = isset($recentAgentResultLimits[$m->id]);
-                $limit = $isRecentAgentResult ? $recentAgentResultLimits[$m->id] : (in_array($m->id, [$userMessage->id, $latestDocumentMessageId, $fileExportDraft?->id], true)
-                    ? self::MAX_CURRENT_TURN_CHARS
-                    : self::MAX_MESSAGE_CHARS);
-                $historyContext = ConversationSourceContextService::formatResultsForHistory($m->internal_context);
-                $internalContext = $historyContext
-                    ? html_entity_decode($historyContext, ENT_QUOTES | ENT_HTML5, 'UTF-8')
-                    : null;
-
-                $combined = $m->content.($internalContext ? "\n\n{$internalContext}" : '');
-                $truncationNotice = $isRecentAgentResult && mb_strlen($combined) > $limit
-                    ? "\n[Earlier Agent context was truncated; do not treat omitted details as verified.]"
-                    : '';
-
-                return [
-                    'role' => $m->role,
-                    'content' => Str::limit($combined, $limit).$truncationNotice,
-                ];
-            })
-            ->toArray();
-
-        if (! empty($images)) {
-            $multimodalText = trim($userContent.($internalContext !== '' ? "\n\n{$internalContext}" : ''))
-                ."\n\n[Đính kèm ".count($images).' hình ảnh. Hãy phân tích các hình này cùng toàn bộ tài liệu đính kèm.]';
-
-            $history[count($history) - 1]['content'] = [
-                ['type' => 'text', 'text' => Str::limit($multimodalText, self::MAX_CURRENT_TURN_CHARS)],
-                ...array_map(
-                    fn (string $dataUrl) => ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]],
-                    $images,
-                ),
-            ];
-        }
+            ->reverse()->take(2)->map(fn (Message $message): int => $message->id)->values()->all();
 
         [$systemPrompt, $agentKnowledgeOutOfScope] = app(ChatPerformance::class)->measure('knowledge_retrieval', fn () => $this->buildSystemPrompt($conversation, $knowledgeService, $schoolKnowledgeService, $request->message, $workUsePolicy));
         $sourceCodeFile = $this->latestAttachedSourceCode($conversation);
@@ -929,10 +883,56 @@ class ChatMessageController extends Controller
         }
         $tools = array_merge($sourceCodeTools, [$this->artifactCreationTool(), $this->artifactRevisionTool(), $this->emailDraftTool()]);
 
+        [$referencedReply, $sectionOffset] = $this->resolveHistoryReference($conversation, $request->message, $userMessage);
+        $latestAssistantReply = $historyMessages->last(fn (Message $message): bool => $message->role === 'assistant');
+        $focusReply = $referencedReply ?? $fileExportDraft ?? (($documents === [] && $images === []) ? $latestAssistantReply : null);
+        $priority = [];
+        foreach ([$focusReply, $latestDocumentMessage, $fileExportDraft, $latestAssistantReply] as $message) {
+            if ($message) {
+                $priority[$message->id] = $this->historyMessage($message, $recentAgentResultIds, $fileExportDraft?->id);
+            }
+        }
+
+        $current = $this->historyMessage($userMessage, $recentAgentResultIds, $fileExportDraft?->id);
+        if ($sectionOffset > 0) {
+            $priorTask = $conversation->messages()->where('id', '<', $userMessage->id)->where('role', 'user')
+                ->where('content', 'not like', 'Tiếp tục tin #% từ vị trí %')->latest('id')->value('content');
+            if (is_string($priorTask)) {
+                $current['content'] .= "\n\n[Tiếp nối yêu cầu trước:]\n".$priorTask;
+            }
+        }
+        if ($images !== []) {
+            $current['content'] = [
+                ['type' => 'text', 'text' => $current['content']."\n\n[Đính kèm ".count($images).' hình ảnh. Hãy phân tích ảnh cùng các tài liệu đã nhận.]'],
+                ...array_map(fn (string $dataUrl): array => ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]], $images),
+            ];
+        }
+
+        $previous = $conversation->messages()->where('id', '<', $userMessage->id)->lazyByIdDesc(50)
+            ->mapWithKeys(fn (Message $message): array => [$message->id => $this->historyMessage($message, $recentAgentResultIds, $fileExportDraft?->id)]);
+        $historyContext = app(ChatHistoryContext::class);
+        $selection = $historyContext->select($current, $previous, $priority,
+            $historyContext->historyBudget($model, $systemPrompt, $tools, $storeDelegationSources), $focusReply?->id, $sectionOffset, $focusReply?->content,
+        );
+        $section = $selection['section'];
+        $historyNotice = '';
+        if ($section !== null) {
+            $systemPrompt .= "\n\nThe earlier assistant reply is provided in sequential parts. Work only on the portion supplied for this turn. Never present this as a complete analysis or claim a file was created.";
+            $historyNotice = 'ℹ️ Tin nhắn được xử lý theo từng phần vì vượt ngữ cảnh của model. Phản hồi này chỉ dựa trên phần đang đọc.';
+            if ($section['next'] !== null) {
+                $historyNotice .= ' Để xem phần tiếp theo, gửi `Tiếp tục tin #'.$section['id'].' từ vị trí '.$section['next'].'` trong cuộc chat này.';
+            }
+        } elseif ($selection['omitted']) {
+            $systemPrompt .= "\n\nSome earlier messages were not included in this request. Base the answer on the messages provided and say if relevant information is missing.";
+            $historyNotice = 'ℹ️ AI+ đã chọn các tin nhắn nguyên vẹn trong phạm vi model có thể xử lý. Một số tin cũ chưa được đưa vào lượt này.';
+        }
+
         return [
             'conversation' => $conversation,
             'model' => $model,
-            'history' => $history,
+            'history' => $selection['messages'],
+            'historyNotice' => $historyNotice,
+            'partialHistorySource' => $section !== null,
             'fileExportDraft' => $fileExportDraft?->content,
             'fileExportDraftId' => $fileExportDraft?->id,
             'fileCreationCandidate' => $pendingFileCreation || $this->mayNeedFileCreationRecovery($request->message),
@@ -990,6 +990,78 @@ class ChatMessageController extends Controller
     private function referencesEarlierLink(string $message): bool
     {
         return preg_match('/\b(?:link|url)\s+(?:trên|đó|này|above|previous|that|this)\b|(?:đường dẫn|trang web|trang)\s+(?:trên|đó|này)/iu', $message) === 1;
+    }
+
+    /**
+     * @param  array<int, int>  $recentAgentResultIds
+     * @return array{role: string, content: string}
+     */
+    private function historyMessage(Message $message, array $recentAgentResultIds, ?int $fileExportDraftId): array
+    {
+        $context = $message->internal_context;
+        if ($message->role === 'assistant') {
+            $context = in_array($message->id, $recentAgentResultIds, true) && $message->id !== $fileExportDraftId
+                ? ConversationSourceContextService::formatResultsForHistory($context)
+                : null;
+        }
+
+        return [
+            'role' => $message->role,
+            'content' => $message->content.($context ? "\n\n".html_entity_decode($context, ENT_QUOTES | ENT_HTML5, 'UTF-8') : ''),
+        ];
+    }
+
+    /** @return array{?Message, int} */
+    private function resolveHistoryReference(Conversation $conversation, string $query, Message $current): array
+    {
+        if (preg_match('/^Tiếp tục tin #(\d+) từ vị trí (\d+)\s*$/iu', $query, $matches)) {
+            $offset = (int) $matches[2];
+            $reply = $conversation->messages()->where('role', 'assistant')->where('id', '<', $current->id)->find((int) $matches[1]);
+            if ($reply instanceof Message && $offset > 0 && $offset < strlen($reply->content) && (ord($reply->content[$offset]) & 0xC0) !== 0x80) {
+                return [$reply, $offset];
+            }
+        }
+
+        return [$this->referencedAssistantReply($conversation, $query, $current->id), 0];
+    }
+
+    private function referencedAssistantReply(Conversation $conversation, string $query, int $beforeMessageId): ?Message
+    {
+        $normalized = strtolower(Str::ascii($query));
+        if (! preg_match('/\b(?:o tren|ben tren|phia tren|luc nay|truoc do|above|earlier|previous(?:ly)?)\b/', $normalized)) {
+            return null;
+        }
+
+        $terms = array_diff($this->replyReferenceTerms($normalized), ['tren', 'phia', 'ben', 'luc', 'nay', 'truoc', 'above', 'earlier', 'previous', 'previously', 'cho', 'theo', 'tung', 'cac', 'ban', 'cua', 'the', 'from', 'for', 'this', 'that']);
+        if ($terms === []) {
+            return null;
+        }
+
+        $bestReply = null;
+        $bestScore = 0;
+        foreach ($conversation->messages()->where('role', 'assistant')->where('id', '<', $beforeMessageId)->lazyByIdDesc(50) as $reply) {
+            $matches = array_intersect($terms, $this->replyReferenceTerms($reply->content));
+            $score = count($matches) + 2 * count(array_filter($matches, fn (string $term): bool => str_contains($term, '/')));
+            if ($score < 2) {
+                continue;
+            }
+            preg_match_all('/^\h*#{1,6}\h+(.+)$/m', $reply->content, $headings);
+            $score += count(array_intersect($matches, $this->replyReferenceTerms(implode(' ', $headings[1]))));
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestReply = $reply;
+            }
+        }
+
+        return $bestReply;
+    }
+
+    /** @return list<string> */
+    private function replyReferenceTerms(string $text): array
+    {
+        preg_match_all('/\b(?:\d{1,2}\/\d{4}|[a-z]{3,})\b/', strtolower(Str::ascii($text)), $matches);
+
+        return array_values(array_unique($matches[0]));
     }
 
     /**
@@ -1846,12 +1918,20 @@ class ChatMessageController extends Controller
 
     /**
      * @param  array{content: string, prompt_tokens: int, completion_tokens: int, tool_calls?: array<int, array{id: string, name: string, arguments: string}>, file_confirmation_error?: bool, blocked_by_incomplete_result?: bool, confirmed_draft_export_format?: string, connected_knowledge_used?: bool, delegation_results?: array<int, array{agent_title: string, result_complete?: bool, validation_warnings?: array<int, string>, prior_validation_warnings?: array<int, string>}>, orchestration_history?: array<int, array<string, mixed>>}  $completion
-     * @param  array{model: string, history: array<int, array{role: string, content: mixed}>, fileExportDraft?: ?string, fileCreationCandidate?: bool, pendingFileCreation?: bool, systemPrompt: ?string, safetyIdentifier: string, sourceCodeTools: array<int, array<string, mixed>>, hasAttachedDocuments?: bool, hasCurrentTurnAttachments?: bool, fullDocumentCoverage?: bool, fullDocumentContextTruncated?: bool}|null  $chatContext
+     * @param  array{model: string, history: array<int, array{role: string, content: mixed}>, partialHistorySource?: bool, fileExportDraft?: ?string, fileCreationCandidate?: bool, pendingFileCreation?: bool, systemPrompt: ?string, safetyIdentifier: string, sourceCodeTools: array<int, array<string, mixed>>, hasAttachedDocuments?: bool, hasCurrentTurnAttachments?: bool, fullDocumentCoverage?: bool, fullDocumentContextTruncated?: bool}|null  $chatContext
      * @return array{artifacts: array<int, array{name: string, url: string}>, email_draft: mixed, code_patch_error?: string, code_patch_summary?: string, artifact_error?: string, upload_request?: string}
      */
     private function createRequestedOutputs(array &$completion, Conversation $conversation, User $user, ArtifactService $artifacts, EmailDraftService $drafts, KnowledgeService $knowledgeService, ?ChatCompletionService $chatService = null, ?array $chatContext = null): array
     {
         $result = ['artifacts' => [], 'email_draft' => null];
+        if (($chatContext['partialHistorySource'] ?? false) === true) {
+            if (($chatContext['fileCreationCandidate'] ?? false) || ($completion['tool_calls'] ?? []) !== []) {
+                $result['artifact_error'] = 'Chưa tạo file vì lượt này chỉ xử lý một phần của tin nhắn nguồn.';
+                $completion['content'] = trim($completion['content']."\n\n".$result['artifact_error']);
+            }
+
+            return $result;
+        }
         if (($completion['blocked_by_incomplete_result'] ?? false) === true) {
             return $result;
         }

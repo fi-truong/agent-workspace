@@ -1979,11 +1979,10 @@ it('moves a conversation between Quick Chat and an owned Agent without removing 
         ->and($conversation->messages()->count())->toBe(1);
 });
 
-it('sends full history (max 20) on subsequent messages', function () {
+it('sends the full conversation when more than twenty messages fit the model context', function () {
     config(['openai.api_key' => 'sk-test']);
 
     $conv = Conversation::create(['user_id' => $this->user->id, 'title' => 'Cuộc trò chuyện']);
-    // Tạo 25 tin trước đó để vượt cap.
     for ($i = 0; $i < 25; $i++) {
         $conv->messages()->create(['role' => $i % 2 === 0 ? 'user' : 'assistant', 'content' => "Tin {$i}"]);
     }
@@ -1994,17 +1993,89 @@ it('sends full history (max 20) on subsequent messages', function () {
     ])->assertStatus(200);
 
     Http::assertSent(function (Request $request) {
-        $payload = $request->data();
-        // message user mới nhất vừa gửi được lưu trước khi gom history → có 21 tin trong payload
-        $userMsgs = collect($payload['messages'])->where('role', 'user')->count();
-        $assistantMsgs = collect($payload['messages'])->where('role', 'assistant')->count();
+        $history = collect($request['messages'])->whereIn('role', ['user', 'assistant']);
 
-        $actualTotal = $userMsgs + $assistantMsgs;
-
-        // 20 tin gần nhất + tin vừa lưu (tổng 21), nhưng vì tin vừa lưu nằm trong 20 gần nhất
-        // nên tổng thực tế <= 20. Đảm bảo không vượt quá history cap 20.
-        return $actualTotal <= 20;
+        return $history->count() === 26 && $history->first()['content'] === 'Tin 0';
     });
+});
+
+it('sends the end of a long assistant reply on the next chat turn', function () {
+    config(['openai.api_key' => 'sk-test']);
+    $conversation = $this->user->conversations()->create(['title' => 'Worksheet plan']);
+    $previous = str_repeat('Draft preparation details. ', 2000)."\n\n## Lịch nội dung\n| Tuần | Bài |\n| --- | --- |\n| 4 | END_OF_SAVED_PLAN |";
+    $conversation->messages()->create(['role' => 'assistant', 'content' => $previous]);
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Gợi ý sườn cho từng bài.',
+        'conversation_id' => $conversation->id,
+    ])->assertOk();
+
+    Http::assertSent(fn (Request $request): bool => collect($request['messages'])
+        ->where('role', 'assistant')->pluck('content')->contains($previous));
+});
+
+it('finds a referenced plan past the ordinary history window within the same conversation', function () {
+    config(['openai.api_key' => 'sk-test']);
+    $conversation = $this->user->conversations()->create(['title' => 'Kế hoạch nội dung']);
+    $otherConversation = User::factory()->create()->conversations()->create(['title' => 'Unrelated plan']);
+    $otherConversation->messages()->create(['role' => 'assistant', 'content' => '# Lịch nội dung tháng 1/2027 — Gợi ý sườn và từ khóa OTHER_CHAT']);
+    $earlierPlan = "# Lịch nội dung tháng 1/2027\n\n".str_repeat('Campaign planning background. ', 220)."\n| Tuần | Bài |\n| --- | --- |\n| 4 | MATCHING_SAVED_PLAN |";
+    $conversation->messages()->create(['role' => 'assistant', 'content' => $earlierPlan]);
+    for ($i = 0; $i < 24; $i++) {
+        $conversation->messages()->create([
+            'role' => $i % 2 === 0 ? 'user' : 'assistant',
+            'content' => 'Trao đổi về định dạng.',
+        ]);
+    }
+    $wrongReply = 'Mình chưa thấy lịch tháng 1/2027 trong cuộc trò chuyện.';
+    $conversation->messages()->create(['role' => 'assistant', 'content' => $wrongReply]);
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Gợi ý sườn nội dung và từ khóa cho từng bài theo lịch tháng 1/2027 ở trên.',
+        'conversation_id' => $conversation->id,
+    ])->assertOk();
+
+    Http::assertSent(function (Request $request) use ($earlierPlan, $wrongReply): bool {
+        $history = collect($request['messages'])->whereIn('role', ['user', 'assistant']);
+        $replies = $history->where('role', 'assistant')->pluck('content');
+
+        return $history->count() === 27
+            && $replies->first() === $earlierPlan
+            && $replies->last() === $wrongReply
+            && ! $replies->contains(fn (string $reply): bool => str_contains($reply, 'OTHER_CHAT'));
+    });
+});
+
+it('continues an oversized saved reply from the next unread byte in the same conversation', function () {
+    config([
+        'openai.api_key' => 'sk-test',
+        'openai.context_window_tokens.gpt-6-luna' => 18000,
+        'openai.max_tokens' => 256,
+        'openai.long_max_tokens' => 256,
+    ]);
+    $conversation = $this->user->conversations()->create(['title' => 'Kế hoạch nội dung']);
+    $source = "# Kế hoạch tháng 1/2027\n".str_repeat("Nội dung mẫu có dấu tiếng Việt.\n", 1200)."\nEND_OF_PLAN";
+    $saved = $conversation->messages()->create(['role' => 'assistant', 'content' => $source]);
+
+    $response = $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => 'Phân tích kế hoạch tháng 1/2027 ở trên.',
+        'conversation_id' => $conversation->id,
+    ])->assertOk();
+    expect(preg_match('/Tiếp tục tin #'.$saved->id.' từ vị trí (\d+)/u', $response->json('reply'), $matches))->toBe(1);
+    $offset = (int) $matches[1];
+    Http::assertSent(fn (Request $request): bool => collect($request['messages'])
+        ->where('role', 'assistant')->pluck('content')->contains(substr($source, 0, $offset)));
+
+    $this->postJson('/ai-plus/agent-workspace/send', [
+        'message' => $matches[0],
+        'conversation_id' => $conversation->id,
+    ])->assertOk()->assertJsonPath('artifacts', []);
+
+    $history = collect(Http::recorded()->last()[0]['messages']);
+    $next = $history->where('role', 'assistant')->first()['content'];
+    expect($next)->not->toBeEmpty()->not->toStartWith('# Kế hoạch')
+        ->and(substr($source, $offset))->toStartWith($next)
+        ->and($history->last()['content'])->toContain('Phân tích kế hoạch tháng 1/2027 ở trên.');
 });
 
 it('uses agent system prompt when conversation linked to agent', function () {

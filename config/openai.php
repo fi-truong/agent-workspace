@@ -10,6 +10,10 @@ return [
 
     'model' => env('OPENAI_MODEL', 'gpt-6-luna'),
     'sol_enabled' => (bool) env('AI_PLUS_SOL_ENABLED', true),
+    'context_window_tokens' => [
+        'gpt-6-luna' => 1_050_000,
+        'gpt-6-sol' => 1_050_000,
+    ],
 
     // Kept separate from chat: image generation uses an image model and has its
     // own usage/cost profile.

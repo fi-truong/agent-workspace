@@ -547,7 +547,7 @@ it('keeps the two latest specialist results available to the coordinator beyond 
         && requestHasContent($request, 'SECOND_RESULT_END'));
 });
 
-it('marks earlier specialist context that exceeds the larger history limit', function () {
+it('keeps the end of a long specialist result when it fits the model context', function () {
     $stored = ConversationSourceContextService::encodeResults([[
         'agent_title' => 'Reviewer', 'task' => 'Review', 'result_complete' => true,
         'result' => str_repeat('Long result. ', 4000).'END_OF_LONG_RESULT', 'source_coverage' => [],
@@ -559,11 +559,15 @@ it('marks earlier specialist context that exceeds the larger history limit', fun
         'conversation_id' => $this->conversation->id, 'message' => 'Prepare a draft using the earlier findings.',
     ])->assertOk();
 
-    Http::assertSent(fn (Request $request): bool => requestHasContent($request, 'Earlier Agent context was truncated')
-        && ! requestHasContent($request, 'END_OF_LONG_RESULT'));
+    Http::assertSent(fn (Request $request): bool => requestHasContent($request, 'END_OF_LONG_RESULT'));
 });
 
-it('shares a bounded history budget between recent specialist results', function () {
+it('keeps the newest specialist result whole and reports earlier history left out of the model context', function () {
+    config([
+        'openai.context_window_tokens.gpt-6-luna' => 79000,
+        'openai.max_tokens' => 256,
+        'openai.long_max_tokens' => 256,
+    ]);
     foreach (['OLDER_END_MARKER', 'NEWER_END_MARKER'] as $marker) {
         $stored = ConversationSourceContextService::encodeResults([[
             'agent_title' => 'Reviewer', 'task' => 'Review', 'result_complete' => true,
@@ -575,11 +579,10 @@ it('shares a bounded history budget between recent specialist results', function
 
     $this->postJson(route('ai-plus.agent-workspace.send'), [
         'conversation_id' => $this->conversation->id, 'message' => 'Prepare a draft using earlier findings.',
-    ])->assertOk();
+    ])->assertOk()->assertJsonPath('reply', fn (string $reply): bool => str_contains($reply, 'Một số tin cũ chưa được đưa vào lượt này.'));
 
     Http::assertSent(fn (Request $request): bool => requestHasContent($request, 'NEWER_END_MARKER')
-        && ! requestHasContent($request, 'OLDER_END_MARKER')
-        && requestHasContent($request, 'Earlier Agent context was truncated'));
+        && ! requestHasContent($request, 'OLDER_END_MARKER'));
 });
 
 it('consults ten configured specialists sequentially and synthesizes after the tenth', function () {

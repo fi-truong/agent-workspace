@@ -44,7 +44,7 @@ Nếu chưa đặt key, bạn sẽ thấy thông báo cấu hình thiếu — đ
 - `app/Services/KnowledgeService.php` — đọc text từ knowledge files (txt/csv/pdf/docx/xlsx), filter PII, cap ký tự, ghép vào system prompt khi chat với agent.
 
 ### Tính năng mới (Agent Workspace)
-- **Chat nhớ lịch sử**: `ChatMessageController` gom tối đa **20 tin gần nhất** từ conversation (đã lưu trong DB) gửi kèm mỗi lượt.
+- **Chat nhớ lịch sử**: AI+ gửi các tin nguyên vẹn trong cùng cuộc chat theo ngữ cảnh của model, có dự trữ cho phản hồi, chỉ dẫn, ảnh và công cụ. Bộ chọn dùng ước lượng bảo thủ theo số byte UTF-8 thay cho tokenizer. Khi không vừa, ưu tiên tin được nhắc lại, bản nháp, tài liệu gần nhất và trao đổi mới. Nếu riêng câu trả lời cần đọc vẫn quá dài, AI+ báo rõ phần đang xử lý và chỉ cách tiếp tục từ vị trí đã lưu. Các bước xác nhận tạo file và đính kèm mới áp dụng quy tắc hiện có.
 - **Agent override**: conversation có thể được gắn `agent_id`; khi chat, system prompt của agent (kèm knowledge text nếu có) thay default.
 - **Knowledge upload thật**: file lưu tại `storage/app/knowledge/{user_id}/{agent_id}/`, path JSON trong `agents.knowledge`. Đọc nội dung (pdf/docx/xlsx qua phpoffice/smalot) và đưa vào context, có PII filter.
 - **Save as Agent**: nút 🤖 ở topbar chat mở modal tạo agent dùng chung (partial `_agent-form-modal`).
@@ -97,7 +97,7 @@ Xác nhận xuất bản nháp phân biệt yêu cầu giữ nguyên các phần
 
 Với bảng TSV đủ cấu trúc và xác định được nguồn duy nhất, AI+ kiểm tra các trường cùng tên được sao chép giữa nguồn đầy đủ và kết quả chuyên viên; số lượng nêu dạng nhãn=số hoặc nhãn: số ở trước hoặc sau bảng cũng được so với dòng bảng khi nhận diện được. Nếu thấy khác biệt, cảnh báo được hiển thị ngay cả khi Agent cha bỏ sót và được chuyển kèm các kết quả trước ở bước tiếp theo. Đây là kiểm tra hạn chế: các thay đổi có thể là chủ ý, và không có cảnh báo không chứng minh kết luận, phép tính hoặc phần văn xuôi đã đúng.
 
-Khi tổng hợp ở lượt sau, hai tin nhắn gần nhất có kết quả chuyên viên được cấp chung tối đa 40.000 ký tự, ưu tiên tin mới hơn và dành ít nhất 4.000 ký tự cho tin còn lại. Nội dung vượt giới hạn vẫn bị cắt và có nhãn trong ngữ cảnh gửi cho Agent cha; không coi nhãn này là bằng chứng mọi dữ liệu khác đã được kiểm chứng.
+Khi tổng hợp ở lượt sau, phần kết quả nội bộ của hai tin nhắn chuyên viên gần nhất có thể đi kèm câu trả lời nguyên vẹn nếu còn ngữ cảnh. Các nhãn trạng thái hoàn thành và cảnh báo kiểm chứng vẫn đi kèm kết quả được đưa vào.
 
 Nếu yêu cầu mới nêu rõ chuyên viên có kết quả gần nhất bị cắt, backend dừng trước bước tổng hợp để không tự dựng phần thiếu. Yêu cầu gọi lại hoặc loại trừ chuyên viên vẫn tiếp tục. Với lệnh xuất bản nháp, backend kiểm tra yêu cầu đã sinh bản nháp và trạng thái kết quả tại thời điểm đó; một bản nháp cũ không tự trở nên đầy đủ chỉ vì sau này có kết quả chuyên viên mới. Nhận diện này dựa trên tên hoặc mã Agent được nêu trong yêu cầu, không phát hiện mọi tham chiếu gián tiếp.
 
